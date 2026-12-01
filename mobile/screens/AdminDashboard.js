@@ -291,7 +291,10 @@ export default function AdminDashboard({ navigation, route }) {
       </View>
 
       {/* ── Centered Main Content ─────────────────────────────────────── */}
-      <View style={styles.mainContent}>
+      <ScrollView
+        contentContainerStyle={styles.mainContent}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.bannerContainer}>
           <Image 
             source={require('../assets/images/banner.png')}
@@ -354,6 +357,32 @@ export default function AdminDashboard({ navigation, route }) {
               </View>
             </TouchableOpacity>
 
+            {/* Button: Commerciante */}
+            <TouchableOpacity
+              style={[
+                styles.clay3DButton,
+                {
+                  backgroundColor: '#221C12',
+                  borderColor: '#F59E0B',
+                  borderWidth: 1.5,
+                  shadowColor: '#F59E0B',
+                },
+              ]}
+              activeOpacity={0.85}
+              onPress={() => {
+                if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                  window.alert('Sezione Commerciante in arrivo a breve!');
+                } else {
+                  Alert.alert('Commerciante', 'Sezione Commerciante in arrivo a breve!');
+                }
+              }}
+            >
+              <View style={styles.clayButtonInner}>
+                <Text style={styles.clayButtonEmoji}>🏪</Text>
+                <Text style={[styles.clayButtonText, { color: '#FBBF24' }]}>Commerciante</Text>
+              </View>
+            </TouchableOpacity>
+
             {/* Button 3: Chat Ufficio */}
             <TouchableOpacity
               style={[styles.clay3DButton, styles.clay3DButtonDarker]}
@@ -388,7 +417,7 @@ export default function AdminDashboard({ navigation, route }) {
         <View style={styles.footerContainer}>
           <Text style={styles.footerText}>Rossomandi Automotive © 2026 • v1.0.3 (Build 22)</Text>
         </View>
-      </View>
+      </ScrollView>
 
       {/* ── Left-Side Slide-Out Drawer Modal ──────────────────────────── */}
       <Modal
@@ -867,7 +896,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 2 }],
   },
   mainContent: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'space-between',
     paddingHorizontal: 24,
     paddingBottom: 30,
