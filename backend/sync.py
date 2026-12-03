@@ -933,111 +933,68 @@ def upsert_stock_usato_to_local_postgresql(items):
             pg_conn.close()
 
 def fetch_tab_preventivi_esterni(db_path):
-    """Fetches exact tabPreventiviEsterni query with Indice, Marca, Modello, Rimborso, RataFZero, and Nota1."""
+    """Fetches exact tabPreventiviEsterni query with Indice, Marca, Modello, Rimborso, RataFZero, and Nota1.
+    Uses a local temp copy + isolated DispatchEx('Access.Application') so it NEVER collides with open Access
+    windows ('Database già aperto') and NEVER falls back to wrong formulas.
+    """
     if not db_path or not os.path.exists(db_path):
         return []
 
-    # 1. Native Access COM evaluation (exact calculation of Rimborso & RataFZero directly from tabPreventiviEsterni query)
+    temp_path = os.path.abspath("temp_preventivi_com_sync.accdb")
+    temp_laccdb = temp_path.replace(".accdb", ".laccdb")
+    read_path = db_path
+    copied = False
+    try:
+        if copy_locked_file(db_path, temp_path):
+            read_path = temp_path
+            copied = True
+    except Exception:
+        copied = False
+
+    app = None
+    db = None
+    rs = None
+    com_inited = False
     try:
         import win32com.client
         import pythoncom
         pythoncom.CoInitialize()
-        app = win32com.client.Dispatch('Access.Application')
-        app.OpenCurrentDatabase(db_path)
+        com_inited = True
+
+        # DispatchEx always spawns a private isolated Access instance (never hijacks user's open Access!)
+        app = win32com.client.DispatchEx('Access.Application')
+        try:
+            app.Visible = False
+        except Exception:
+            pass
+        app.OpenCurrentDatabase(read_path, False)
         db = app.CurrentDb()
         rs = db.OpenRecordset('tabPreventiviEsterni')
-        data = rs.GetRows(2000)
-        rs.Close()
-        app.Quit()
 
-        num_rows = len(data[0])
         cars = []
-        for i in range(num_rows):
-            indice = str(data[0][i]).strip() if data[0][i] is not None else None
-            if not indice:
-                continue
-            marca = str(data[1][i]).strip() if data[1][i] is not None else None
-            modello = str(data[2][i]).strip() if data[2][i] is not None else None
-            colore_vn = str(data[3][i]).strip() if data[3][i] is not None else None
-            rimborso = float(data[4][i]) if data[4][i] is not None else None
-            tipo = str(data[5][i]).strip() if data[5][i] is not None else None
-            rata_f_zero = float(data[6][i]) if data[6][i] is not None else None
-            nota1 = str(data[7][i]).strip() if data[7][i] is not None else None
-
-            clean_marca = marca.upper().rstrip('1') if marca else None
-            cars.append({
-                "indice": indice,
-                "marca": clean_marca,
-                "modello": modello,
-                "colore_vn": colore_vn,
-                "tipo_appunt_vendita": tipo,
-                "rimborso": rimborso,
-                "rata_f_zero": rata_f_zero,
-                "nota1": nota1
-            })
-        if cars:
-            return cars
-    except Exception as com_err:
-        print(f"[MASTER] Errore lettura tabPreventiviEsterni: {com_err}", flush=True)
-
-    # 2. Fallback to ODBC if COM is busy or unavailable
-    temp_path = os.path.abspath("temp_preventivi_sync.accdb")
-    conn_path = db_path
-    if copy_locked_file(db_path, temp_path):
-        conn_path = temp_path
-
-    conn = None
-    cursor = None
-    try:
-        conn_str = f"DRIVER={{Microsoft Access Driver (*.mdb, *.accdb)}};DBQ={conn_path};ReadOnly=1;"
-        conn = pyodbc.connect(conn_str, autocommit=True)
-        cursor = conn.cursor()
-        
-        sql = """
-        SELECT 
-            d.Indice, 
-            d.Marca, 
-            d.Modello, 
-            d.[Colore VN], 
-            d.TipoAppuntVendita, 
-            d.[contr amb],
-            d.[numero rate],
-            d.[importo rata],
-            mp.Nota1,
-            mp.Marca
-        FROM ([Database] d 
-        LEFT JOIN tblContrattiPredefiniti cp ON d.Indice = cp.Indice) 
-        LEFT JOIN tblModelliPredefiniti mp ON cp.IDModello = mp.IDModello 
-        WHERE d.TipoAppuntVendita Like '%ester%'
-        ORDER BY d.Indice DESC;
-        """
-        cursor.execute(sql)
-        rows = cursor.fetchall()
-        
-        cars = []
-        for r in rows:
-            try:
-                indice = str(r[0]).strip() if r[0] else None
-                if not indice:
+        seen_indices = set()
+        while not rs.EOF:
+            data = rs.GetRows(500)
+            if not data or not data[0]:
+                break
+            num_rows = len(data[0])
+            for i in range(num_rows):
+                indice = str(data[0][i]).strip() if data[0][i] is not None else None
+                if not indice or indice in seen_indices:
                     continue
-                raw_marca = str(r[1]).strip() if r[1] else (str(r[9]).strip() if len(r) > 9 and r[9] else None)
-                marca = raw_marca.upper().rstrip('1') if raw_marca else None
-                modello = str(r[2]).strip() if r[2] else None
-                colore_vn = str(r[3]).strip() if r[3] else None
-                tipo = str(r[4]).strip() if r[4] else None
-                
-                contr_amb = float(r[5]) if r[5] is not None else 0.0
-                num_rate = float(r[6]) if r[6] is not None and float(r[6]) > 0 else 36.0
-                importo_rata = float(r[7]) if r[7] is not None else 0.0
-                
-                rimborso = round(contr_amb / num_rate, 2) if num_rate > 0 else 0.0
-                rata_f_zero = round(importo_rata - rimborso, 2)
-                
-                nota1 = str(r[8]).strip() if r[8] else None
+                seen_indices.add(indice)
+                marca = str(data[1][i]).strip() if data[1][i] is not None else None
+                modello = str(data[2][i]).strip() if data[2][i] is not None else None
+                colore_vn = str(data[3][i]).strip() if data[3][i] is not None else None
+                rimborso = round(float(data[4][i]), 2) if data[4][i] is not None else None
+                tipo = str(data[5][i]).strip() if data[5][i] is not None else None
+                rata_f_zero = round(float(data[6][i]), 2) if data[6][i] is not None else None
+                nota1 = str(data[7][i]).strip() if data[7][i] is not None else None
 
+                clean_marca = marca.upper().rstrip('1') if marca else None
                 cars.append({
                     "indice": indice,
-                    "marca": marca,
+                    "marca": clean_marca,
                     "modello": modello,
                     "colore_vn": colore_vn,
                     "tipo_appunt_vendita": tipo,
@@ -1045,19 +1002,38 @@ def fetch_tab_preventivi_esterni(db_path):
                     "rata_f_zero": rata_f_zero,
                     "nota1": nota1
                 })
-            except Exception:
-                continue
         return cars
-    except Exception as e:
-        print(f"[tabPreventiviEsterni Fetch Notice] {e}", flush=True)
+    except Exception as com_err:
+        print(f"[MASTER] Errore lettura tabPreventiviEsterni (will retry next cycle, no wrong fallback): {com_err}", flush=True)
         return []
     finally:
-        if cursor:
-            try: cursor.close()
+        if rs is not None:
+            try: rs.Close()
             except Exception: pass
-        if conn:
-            try: conn.close()
+        if db is not None:
+            try: db.Close()
             except Exception: pass
+        if app is not None:
+            try: app.CloseCurrentDatabase()
+            except Exception: pass
+            try: app.Quit()
+            except Exception: pass
+        rs = None
+        db = None
+        app = None
+        if com_inited:
+            try:
+                import pythoncom
+                pythoncom.CoUninitialize()
+            except Exception:
+                pass
+        if copied:
+            for p in (temp_path, temp_laccdb):
+                try:
+                    if os.path.exists(p):
+                        os.remove(p)
+                except Exception:
+                    pass
         if os.path.exists(temp_path):
             try: os.remove(temp_path)
             except Exception: pass
