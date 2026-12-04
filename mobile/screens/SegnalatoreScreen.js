@@ -30,28 +30,28 @@ function CompactClientDiagramRow({ item, idx }) {
     progress === 100
       ? '#DCFCE7'
       : progress === 75
-      ? '#EDE9FE'
-      : progress === 50
-      ? '#DBEAFE'
-      : '#FEF3C7';
+        ? '#EDE9FE'
+        : progress === 50
+          ? '#DBEAFE'
+          : '#FEF3C7';
 
   const badgeColor =
     progress === 100
       ? '#15803D'
       : progress === 75
-      ? '#6D28D9'
-      : progress === 50
-      ? '#1D4ED8'
-      : '#B45309';
+        ? '#6D28D9'
+        : progress === 50
+          ? '#1D4ED8'
+          : '#B45309';
 
   const barFillColor =
     progress === 100
       ? '#16A34A'
       : progress === 75
-      ? '#7C3AED'
-      : progress === 50
-      ? '#2563EB'
-      : '#F59E0B';
+        ? '#7C3AED'
+        : progress === 50
+          ? '#2563EB'
+          : '#F59E0B';
 
   const steps = [
     {
@@ -194,7 +194,7 @@ export default function SegnalatoreScreen({ navigation, route }) {
       try {
         const cached = window.sessionStorage.getItem('rossomandi_active_user');
         if (cached) return JSON.parse(cached);
-      } catch (e) {}
+      } catch (e) { }
     }
     return null;
   });
@@ -226,7 +226,7 @@ export default function SegnalatoreScreen({ navigation, route }) {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [token, previewSegnalatore]);
 
   const displayName =
@@ -309,22 +309,12 @@ export default function SegnalatoreScreen({ navigation, route }) {
     try {
       await AsyncStorage.removeItem('@active_auth_session');
       await AsyncStorage.removeItem('@active_auth_user');
-    } catch (e) {}
+    } catch (e) { }
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
       window.sessionStorage.removeItem('rossomandi_active_session');
       window.sessionStorage.removeItem('rossomandi_active_user');
     }
     navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
-  };
-
-  const handleShareWhatsApp = () => {
-    const msg = `Ciao da ${displayName} (Codice: ${personalCode})!\nRichiedi preventivo: ${qrFormUrl}\nApp Rossomandi: ${appMainUrl}`;
-    const waUrl = `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.open(waUrl, '_blank');
-    } else {
-      Linking.openURL(waUrl).catch(() => {});
-    }
   };
 
   const handleOpenClientFormPreview = () => {
@@ -350,20 +340,28 @@ export default function SegnalatoreScreen({ navigation, route }) {
         </View>
 
         <View style={styles.headerRight}>
-          {activeTab === 'history' && (
-            <TouchableOpacity
-              style={styles.backBtn}
-              onPress={() => setActiveTab('qr')}
-            >
-              <Text style={styles.backBtnText}>← Torna al QR</Text>
-            </TouchableOpacity>
-          )}
-          {activeTab === 'qr' && !previewSegnalatore && (
+          {activeTab === 'history' && !previewSegnalatore && (
             <TouchableOpacity
               style={styles.backBtn}
               onPress={() => setActiveTab('home')}
             >
               <Text style={styles.backBtnText}>← Indietro</Text>
+            </TouchableOpacity>
+          )}
+          {activeTab === 'history' && previewSegnalatore && (
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => setActiveTab('qr')}
+            >
+              <Text style={styles.backBtnText}>← Il mio codice</Text>
+            </TouchableOpacity>
+          )}
+          {activeTab === 'qr' && (
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => setActiveTab('history')}
+            >
+              <Text style={styles.backBtnText}>← Avanzamento Clienti</Text>
             </TouchableOpacity>
           )}
 
@@ -399,7 +397,7 @@ export default function SegnalatoreScreen({ navigation, route }) {
               <TouchableOpacity
                 style={styles.segnalatore3DButton}
                 activeOpacity={0.85}
-                onPress={() => setActiveTab('qr')}
+                onPress={() => setActiveTab('history')}
               >
                 <View style={styles.segnalatoreButtonInner}>
                   <Text style={styles.segnalatoreButtonEmoji}>📣</Text>
@@ -411,7 +409,7 @@ export default function SegnalatoreScreen({ navigation, route }) {
         )}
 
         {/* ═══════════════════════════════════════════════════════════════════
-            VIEW 2: SINGLE CLEAN QR CODE PAGE
+            VIEW 2: SINGLE CLEAN QR CODE PAGE ("Il mio codice personale")
            ═══════════════════════════════════════════════════════════════════ */}
         {activeTab === 'qr' && (
           <View style={[styles.qrCard, isSmallPhone && { padding: 20 }]}>
@@ -446,16 +444,6 @@ export default function SegnalatoreScreen({ navigation, route }) {
             >
               <Text style={styles.redPrimaryBtnText}>
                 📋 Richiedi un preventivo per me ({personalCode})
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.whatsappBtn}
-              onPress={handleShareWhatsApp}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.whatsappBtnText}>
-                📲 Condividi su WhatsApp
               </Text>
             </TouchableOpacity>
 
@@ -557,12 +545,12 @@ export default function SegnalatoreScreen({ navigation, route }) {
             )}
 
             <TouchableOpacity
-              style={[styles.whatsappBtn, { marginTop: 12, marginBottom: 0 }]}
+              style={[styles.redPrimaryBtn, { marginTop: 14, marginBottom: 0 }]}
               onPress={() => setActiveTab('qr')}
-              activeOpacity={0.85}
+              activeOpacity={0.88}
             >
-              <Text style={styles.whatsappBtnText}>
-                ← Torna al mio QR Code ({personalCode})
+              <Text style={styles.redPrimaryBtnText}>
+                📱 Il mio codice personale ({personalCode})
               </Text>
             </TouchableOpacity>
           </View>

@@ -121,7 +121,7 @@ const SHARED_PUBLIC_CARS_DIR = 'C:\\Users\\Public\\Esterni photo';
 try {
   if (!fs.existsSync(PREVENTIVI_PDF_DIR)) fs.mkdirSync(PREVENTIVI_PDF_DIR, { recursive: true });
   if (!fs.existsSync(SHARED_PUBLIC_PDF_DIR) && !process.env.VERCEL) {
-    try { fs.mkdirSync(SHARED_PUBLIC_PDF_DIR, { recursive: true }); } catch (e) {}
+    try { fs.mkdirSync(SHARED_PUBLIC_PDF_DIR, { recursive: true }); } catch (e) { }
   }
   if (!fs.existsSync(CAR_IMAGES_DIR)) fs.mkdirSync(CAR_IMAGES_DIR, { recursive: true });
 } catch (e) {
@@ -421,7 +421,7 @@ const initDb = async () => {
       ADD COLUMN IF NOT EXISTS pdf_url TEXT,
       ADD COLUMN IF NOT EXISTS pdf_filename VARCHAR(255),
       ADD COLUMN IF NOT EXISTS has_pdf BOOLEAN DEFAULT false;
-    `).catch(() => {});
+    `).catch(() => { });
 
     console.log('Database initialized successfully.');
   } catch (err) {
@@ -448,7 +448,7 @@ const authenticateToken = (req, res, next) => {
   const token = authHeader && authHeader.split(' ')[1];
 
   if (!token || token === 'undefined' || token === 'null') {
-    return res.status(401).json({ error: 'Token mancante o non valido' });
+    return res.status(401).jso n({ error: 'Token mancante o non valido' });
   }
 
   try {
@@ -694,16 +694,16 @@ app.post('/api/auth/login', async (req, res) => {
           'UPDATE segnalatori_access SET last_login_at = CURRENT_TIMESTAMP WHERE UPPER(full_code) = $1 OR LOWER(email) = $2',
           [String(user.rows[0].venditore_code || '').toUpperCase(), user.rows[0].email.toLowerCase()]
         );
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // Generate token with role and venditore_code
     const token = jwt.sign(
-      { 
-        id: user.rows[0].id, 
-        email: user.rows[0].email, 
+      {
+        id: user.rows[0].id,
+        email: user.rows[0].email,
         role: user.rows[0].role,
-        venditore_code: user.rows[0].venditore_code 
+        venditore_code: user.rows[0].venditore_code
       },
       JWT_SECRET,
       { expiresIn: '24h' }
@@ -1178,7 +1178,7 @@ app.post('/api/sync/push-appointments', async (req, res) => {
       const chunk = appointments.slice(i, i + BATCH_SIZE);
       const values = [];
       const valueStrings = [];
-      
+
       chunk.forEach((appt, idx) => {
         const offset = idx * 8;
         valueStrings.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8}, CURRENT_TIMESTAMP)`);
@@ -1251,7 +1251,7 @@ async function syncLocalAssetsToCloud() {
               UPDATE portale_preventivi_esterni 
               SET image_url = $1 
               WHERE LOWER(indice) = $2 OR LOWER(indice) = $3
-            `, [cloudUrl, code, `idx_${code}`]).catch(() => {});
+            `, [cloudUrl, code, `idx_${code}`]).catch(() => { });
             console.log(`[Supabase Auto-Sync] Synced car image ${f} (${stat.size} bytes) to cloud!`);
           }
         }
@@ -1280,7 +1280,7 @@ async function syncLocalAssetsToCloud() {
               UPDATE portale_preventivi_esterni 
               SET has_pdf = true, pdf_filename = $1, pdf_url = $2 
               WHERE LOWER(nota1) = $3 OR LOWER(indice) = $3
-            `, [f, cloudUrl, code]).catch(() => {});
+            `, [f, cloudUrl, code]).catch(() => { });
             console.log(`[Supabase Auto-Sync] Synced PDF ${f} (${stat.size} bytes) to cloud!`);
           }
         }
@@ -1353,7 +1353,7 @@ function findImageForCar(code, nota1, modello) {
         return false;
       });
       if (matched) return matched;
-    } catch (e) {}
+    } catch (e) { }
   }
   return null;
 }
@@ -1524,14 +1524,14 @@ app.get('/api/portal/cars', async (req, res) => {
       const localMatchedPdf = targetPdfCode ? findPdfForCode(targetPdfCode) : null;
       const hasPdf = Boolean(localMatchedPdf || r.resolved_pdf_url || r.has_pdf);
       const pdfFilename = localMatchedPdf || r.resolved_pdf_filename || r.pdf_filename || (hasPdf && targetPdfCode ? `${targetPdfCode}.pdf` : null);
-      const pdfUrl = localMatchedPdf 
-        ? `/uploads/preventivi_pdf/${localMatchedPdf}` 
+      const pdfUrl = localMatchedPdf
+        ? `/uploads/preventivi_pdf/${localMatchedPdf}`
         : (r.resolved_pdf_url || r.pdf_url || (hasPdf && targetPdfCode ? `/uploads/preventivi_pdf/${targetPdfCode}.pdf` : null));
 
       // Image resolution: check local disk first, fallback to cloud database assets
       const localMatchedImage = findImageForCar(codeIndice, codeNota1, r.modello || r.modello_vettura);
-      const imageUrl = localMatchedImage 
-        ? `/uploads/cars/${localMatchedImage}` 
+      const imageUrl = localMatchedImage
+        ? `/uploads/cars/${localMatchedImage}`
         : (r.resolved_image_url || r.image_url || null);
 
       return {
@@ -1612,7 +1612,7 @@ app.post('/api/portal/sync-preventivi-esterni', async (req, res) => {
 
       const values = [];
       const valueStrings = [];
-      
+
       chunk.forEach((c, idx) => {
         const offset = idx * 8;
         const cleanMarca = c.marca ? String(c.marca).trim().toUpperCase().replace(/1$/, '') : null;
@@ -1671,7 +1671,7 @@ app.post('/api/portal/sync-preventivi-esterni', async (req, res) => {
       FROM cloud_assets ca
       WHERE ca.type = 'image' AND (LOWER(p.indice) = LOWER(ca.code) OR LOWER(p.nota1) = LOWER(ca.code))
         AND (p.image_url IS NULL OR p.image_url = '');
-    `).catch(() => {});
+    `).catch(() => { });
 
     console.log(`[tabPreventiviEsterni] Synced ${cars.length} vehicles into portale_preventivi_esterni!`);
     res.json({ success: true, count: cars.length });
@@ -1705,7 +1705,7 @@ app.get('/api/portal/pdf-status/:code', async (req, res) => {
     if (dbCar.rows.length > 0 && dbCar.rows[0].pdf_url) {
       return res.json({ exists: true, filename: dbCar.rows[0].pdf_filename || `${cleanCode}.pdf`, url: dbCar.rows[0].pdf_url });
     }
-  } catch (e) {}
+  } catch (e) { }
 
   res.json({ exists: false, filename: null, url: null });
 });
@@ -1740,7 +1740,7 @@ app.get('/api/portal/pdf/:code', async (req, res) => {
     if (dbCar.rows.length > 0 && dbCar.rows[0].pdf_url) {
       return res.redirect(302, dbCar.rows[0].pdf_url);
     }
-  } catch (e) {}
+  } catch (e) { }
 
   return res.redirect(302, `${SUPABASE_URL}/storage/v1/object/public/preventivi-pdf/${encodeURIComponent(cleanCode)}.pdf`);
 });
@@ -1782,7 +1782,7 @@ app.post('/api/portal/upload-pdf', uploadPreventivo.single('file'), async (req, 
           UPDATE portale_preventivi_esterni 
           SET has_pdf = true, pdf_filename = $1, pdf_url = $2 
           WHERE LOWER(nota1) = $3 OR LOWER(indice) = $3
-        `, [finalFilename, cloudUrl, cleanCode.toLowerCase()]).catch(() => {});
+        `, [finalFilename, cloudUrl, cleanCode.toLowerCase()]).catch(() => { });
         console.log(`[Supabase Upload] PDF ${finalFilename} stored in cloud!`);
       }
     }
@@ -1814,7 +1814,7 @@ app.delete('/api/portal/pdf/:code', async (req, res) => {
           try {
             fs.unlinkSync(path.join(PREVENTIVI_PDF_DIR, f));
             removedCount++;
-          } catch (e) {}
+          } catch (e) { }
         }
       });
     }
@@ -2091,7 +2091,7 @@ app.post('/api/sync/push-database1-cars', async (req, res) => {
 
       const values = [];
       const valueStrings = [];
-      
+
       chunk.forEach((c, idx) => {
         const offset = idx * 11;
         valueStrings.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8}, $${offset + 9}, $${offset + 10}, $${offset + 11}, CURRENT_TIMESTAMP)`);
@@ -2549,7 +2549,7 @@ async function ensureSegnalatoriTable() {
   `);
   try {
     await db.query('ALTER TABLE segnalatori_access ADD COLUMN IF NOT EXISTS custom_password_set BOOLEAN DEFAULT false');
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function getSmtpTransporter() {
@@ -2809,7 +2809,7 @@ app.post('/api/segnalatori/send-preventivo-request', async (req, res) => {
 
     // 2. If channel is email (or both), send email to BDC
     if (channel !== 'whatsapp_only') {
-      const targetBdcEmail = 'junaidmunir.janjua@rossomandi.com';
+      const targetBdcEmail = 'rossomandi.club@rossomandi.com';
       const transporter = getSmtpTransporter();
 
       const mailSubject = `Nuova Richiesta Preventivo da QR Segnalatore [${codeDisplay}] - Cliente: ${client_name}`;
