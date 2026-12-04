@@ -448,7 +448,7 @@ const authenticateToken = (req, res, next) => {
   const token = authHeader && authHeader.split(' ')[1];
 
   if (!token || token === 'undefined' || token === 'null') {
-    return res.status(401).jso n({ error: 'Token mancante o non valido' });
+    return res.status(401).json({ error: 'Token mancante o non valido' });
   }
 
   try {
