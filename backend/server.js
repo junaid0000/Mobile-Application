@@ -2601,22 +2601,54 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
       const tariffa = parseFloat(item.tariffa_provv || 0) || 0;
       const telefono = item.telefono ? String(item.telefono).replace(/\.0$/, '').trim() : '';
 
-      // Check existing row in DB
+      // Check existing row in DB by codice
       const existingRes = await db.query('SELECT * FROM segnalatori_access WHERE codice = $1', [codice]);
       const existing = existingRes.rows[0];
+
+      // Option A: Detect if this same email already existed under a DIFFERENT Codice (e.g. moved 31P -> 38P)
+      let priorSegnalatoreCode = null;
+      let priorCustomPasswordSet = false;
+      if (cleanEmail) {
+        const priorUserRes = await db.query(
+          "SELECT venditore_code FROM users WHERE role = 'segnalatore' AND LOWER(email) = $1 LIMIT 1",
+          [cleanEmail]
+        );
+        if (priorUserRes.rows.length > 0 && priorUserRes.rows[0].venditore_code) {
+          const oldCode = String(priorUserRes.rows[0].venditore_code).trim().toUpperCase();
+          if (oldCode && oldCode !== fullCode) {
+            priorSegnalatoreCode = oldCode;
+          }
+        }
+        const priorSegRes = await db.query(
+          'SELECT full_code, custom_password_set FROM segnalatori_access WHERE (LOWER(email) = $1 OR LOWER(last_emailed_to) = $1) AND codice != $2 LIMIT 1',
+          [cleanEmail, codice]
+        );
+        if (priorSegRes.rows.length > 0) {
+          if (!priorSegnalatoreCode && priorSegRes.rows[0].full_code) {
+            const oldCode2 = String(priorSegRes.rows[0].full_code).trim().toUpperCase();
+            if (oldCode2 && oldCode2 !== fullCode) {
+              priorSegnalatoreCode = oldCode2;
+            }
+          }
+          if (priorSegRes.rows[0].custom_password_set === true) {
+            priorCustomPasswordSet = true;
+          }
+        }
+      }
 
       let shouldSendWelcomeEmail = false;
       let welcomeEmailSentFlag = existing ? existing.welcome_email_sent : false;
       let lastEmailedTo = existing ? existing.last_emailed_to : null;
+      const isCodeUpdated = Boolean(priorSegnalatoreCode);
 
       if (isFirstRun) {
-        // Never send emails to the 27 pre-existing rows in Access!
+        // Never send emails to the pre-existing rows in Access!
         welcomeEmailSentFlag = true;
         lastEmailedTo = cleanEmail || null;
         shouldSendWelcomeEmail = false;
       } else if (cleanEmail && attivo) {
         if (!existing) {
-          // Brand new Segnalatore added in Access by BDC!
+          // Brand new Segnalatore OR moved to a new Codice in Access by BDC!
           shouldSendWelcomeEmail = true;
         } else if (existing.last_emailed_to !== cleanEmail) {
           // BDC updated or corrected the email address in Access!
@@ -2624,14 +2656,16 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
         }
       }
 
+      const preservedCustomPass = (existing && existing.custom_password_set === true) || priorCustomPasswordSet;
+
       // Upsert into segnalatori_access
       await db.query(`
         INSERT INTO segnalatori_access (
           codice, full_code, cognome_nome, tipo, tariffa_provv, attivo,
           data_attivazione, telefono, email, indirizzo, provincia, cap,
-          welcome_email_sent, last_emailed_to, updated_at
+          welcome_email_sent, last_emailed_to, custom_password_set, updated_at
         )
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,CURRENT_TIMESTAMP)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CURRENT_TIMESTAMP)
         ON CONFLICT (codice) DO UPDATE SET
           full_code = EXCLUDED.full_code,
           cognome_nome = EXCLUDED.cognome_nome,
@@ -2646,12 +2680,13 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
           cap = EXCLUDED.cap,
           welcome_email_sent = EXCLUDED.welcome_email_sent,
           last_emailed_to = EXCLUDED.last_emailed_to,
+          custom_password_set = EXCLUDED.custom_password_set,
           updated_at = CURRENT_TIMESTAMP
       `, [
         codice, fullCode, cognomeNome, tipo, tariffa, attivo,
         item.data_attivazione || null, telefono || null, cleanEmail || null,
         item.indirizzo || null, item.provincia || null, item.cap ? String(item.cap) : null,
-        welcomeEmailSentFlag, lastEmailedTo
+        welcomeEmailSentFlag, lastEmailedTo, preservedCustomPass
       ]);
 
       // Sync login account in `users` table if they have a valid email (or allow login by code)
@@ -2659,7 +2694,7 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
       const defaultPlainPass = fullCode; // Simple initial password = their code e.g. 20C
       const salt = await bcrypt.genSalt(10);
       const hashedPassword = await bcrypt.hash(defaultPlainPass, salt);
-      const hasCustomPass = existing && existing.custom_password_set === true;
+      const hasCustomPass = preservedCustomPass;
 
       const userCheck = await db.query('SELECT id, role, email FROM users WHERE LOWER(email) = $1 OR UPPER(venditore_code) = $2 LIMIT 1', [loginEmail, fullCode]);
       if (userCheck.rows.length > 0) {
@@ -2685,17 +2720,33 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
         );
       }
 
-      // Send Welcome Email ONLY if newly added by BDC or if BDC corrected/updated the email
+      // Send Welcome Email OR "Aggiornamento Codice" Email if their Codice changed
       if (shouldSendWelcomeEmail && cleanEmail) {
         try {
           const transporter = getSmtpTransporter();
           const appUrl = 'https://rossomandi-auto-srl.vercel.app/';
-          const mailBody = `Gentile ${cognomeNome},\n\nIl tuo account Segnalatore Rossomandi Auto è attivo!\n\nEcco le tue credenziali per accedere all'applicazione:\n🔗 Link Applicazione (Accedi o Installa): ${appUrl}\n📧 Email (Utente): ${cleanEmail}\n🔑 Password iniziale: ${defaultPlainPass}\n🏷️ Il tuo Codice Personale: ${fullCode}\n\nSe non hai ancora installato l'applicazione, apri il link ${appUrl} dal tuo smartphone o browser per accedere subito. All'interno della tua area potrai modificare la tua password personale in qualsiasi momento.\n\nCordiali saluti,\nRossomandi Auto S.R.L.`;
+
+          let mailSubject;
+          let mailBody;
+
+          if (isCodeUpdated) {
+            // Option A: Smart Code-Updated Email (not a duplicate welcome email)
+            const passwordLine = hasCustomPass
+              ? `🔑 Password: resta invariata la tua password personale`
+              : `🔑 Nuova Password di accesso: ${defaultPlainPass}`;
+
+            mailSubject = `Aggiornamento Codice Segnalatore Rossomandi Auto: ${fullCode}`;
+            mailBody = `Gentile ${cognomeNome},\n\nTi informiamo che il tuo Codice Personale Segnalatore Rossomandi Auto è stato aggiornato da ${priorSegnalatoreCode} a ${fullCode}.\n\nEcco i tuoi dati aggiornati per accedere all'applicazione:\n🔗 Link Applicazione: ${appUrl}\n📧 Email (Utente): ${cleanEmail}\n${passwordLine}\n🏷️ Nuovo Codice Personale: ${fullCode}\n\nAccedi all'app per utilizzare il tuo nuovo QR Code aggiornato nella sezione "Il mio codice personale". Se hai bisogno di una nuova password, clicca su "Password dimenticata?" nella pagina di accesso.\n\nCordiali saluti,\nRossomandi Auto S.R.L.`;
+          } else {
+            // Brand-new Segnalatore Welcome Email
+            mailSubject = `Benvenuto in Rossomandi Auto - Credenziali e Codice Segnalatore: ${fullCode}`;
+            mailBody = `Gentile ${cognomeNome},\n\nIl tuo account Segnalatore Rossomandi Auto è attivo!\n\nEcco le tue credenziali per accedere all'applicazione:\n🔗 Link Applicazione (Accedi o Installa): ${appUrl}\n📧 Email (Utente): ${cleanEmail}\n🔑 Password iniziale: ${defaultPlainPass}\n🏷️ Il tuo Codice Personale: ${fullCode}\n\nSe non hai ancora installato l'applicazione, apri il link ${appUrl} dal tuo smartphone o browser per accedere subito. In caso di necessità potrai richiedere una nuova password in qualsiasi momento dalla schermata di accesso cliccando su "Password dimenticata?".\n\nCordiali saluti,\nRossomandi Auto S.R.L.`;
+          }
 
           await transporter.sendMail({
             from: '"Rossomandi Auto" <preventivi@rossomandi.com>',
             to: cleanEmail,
-            subject: `Benvenuto in Rossomandi Auto - Credenziali e Codice Segnalatore: ${fullCode}`,
+            subject: mailSubject,
             text: mailBody
           });
 
@@ -2705,7 +2756,7 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
           );
           emailsSentCount++;
         } catch (mailErr) {
-          console.error(`Notice sending welcome email to ${cleanEmail}:`, mailErr.message);
+          console.error(`Notice sending welcome/update email to ${cleanEmail}:`, mailErr.message);
         }
       }
     }
