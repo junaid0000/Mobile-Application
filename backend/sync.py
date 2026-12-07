@@ -160,11 +160,81 @@ def fetch_access_data(db_path):
         conn = pyodbc.connect(conn_str, autocommit=True)
         cursor = conn.cursor()
         
-        # Check if table 'Appuntamenti' exists in Access
-        tables = [t.table_name.lower() for t in cursor.tables(tableType='TABLE')]
-        use_appuntamenti = 'appuntamenti' in tables
-        
+        # Primary Live Source: query [Database] directly (real-time appointments table/query updated by BDC/Boss)
         data = []
+        used_live_database = False
+        try:
+            live_query = """
+                SELECT Indice, Cliente, Venditore, AppuntVendita, FasciaOrariaVendita, Sede, NoteAppuntBDC, BDCAnnulAppunt, TipoAppuntVendita
+                FROM [Database]
+                WHERE Indice IS NOT NULL
+                  AND AppuntVendita IS NOT NULL
+                  AND AppuntVendita >= #2026-07-01#
+                  AND (TipoAppuntVendita IS NULL OR (TipoAppuntVendita NOT LIKE '%master%' AND TipoAppuntVendita NOT LIKE '%ester%'));
+            """
+            cursor.execute(live_query)
+            rows = cursor.fetchall()
+            used_live_database = True
+            print(f"[Sync] Queried live [Database] appointments directly ({len(rows)} rows).", flush=True)
+
+            for row in rows:
+                interno_raw = str(row[0]).strip() if row[0] is not None else "NO_INDEX"
+                cliente = str(row[1]).strip() if row[1] is not None else None
+                venditore = str(row[2]).strip() if row[2] is not None else None
+                if venditore and 'BERTOLACCI' in venditore.upper():
+                    venditore = 'BM'
+                date_val = row[3]
+                time_str = str(row[4]).strip() if row[4] is not None else ""
+                luogo = str(row[5]).strip() if row[5] is not None and str(row[5]).strip() else None
+                note = str(row[6]).strip() if row[6] is not None and str(row[6]).strip() else None
+
+                val = row[7]
+                cancellato = False
+                if isinstance(val, bool):
+                    cancellato = val
+                elif isinstance(val, (int, float)):
+                    cancellato = (val != 0)
+                elif val is not None:
+                    s = str(val).strip().lower()
+                    cancellato = s in ('true', 'yes', 'si', '-1', '1', '-1.0', '1.0', 'checked')
+
+                tipo = str(row[8]).strip() if row[8] is not None and str(row[8]).strip() else None
+
+                # Combine Date and Time
+                data_ora = None
+                dt = parse_date_val(date_val)
+                if dt:
+                    hour, minute = 0, 0
+                    if time_str:
+                        start_time = time_str.split('-')[0].split('to')[0].split('a')[0].strip()
+                        cleaned_time = start_time.replace('.', ':').replace(' ', '')
+                        try:
+                            if ':' in cleaned_time:
+                                t_parts = cleaned_time.split(':')
+                                hour = int(t_parts[0])
+                                minute = int(t_parts[1]) if len(t_parts) > 1 else 0
+                            else:
+                                hour = int(cleaned_time)
+                        except ValueError:
+                            pass
+                    try:
+                        data_ora = dt.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                    except ValueError:
+                        data_ora = dt
+
+                date_str_key = data_ora.strftime('%Y%m%d%H%M') if data_ora else "NO_DATE"
+                venditore_key = (venditore or "NO_VEND").upper()
+                interno = f"{interno_raw}_{date_str_key}_{venditore_key}"
+
+                data.append((interno, cliente, venditore, data_ora, luogo, note, cancellato, tipo))
+        except Exception as live_err:
+            print(f"[Sync] Live [Database] query unavailable ({live_err}), checking [Appuntamenti]...", flush=True)
+            used_live_database = False
+
+        # Fallback: Check if table 'Appuntamenti' exists in Access if [Database] wasn't available
+        tables = [t.table_name.lower() for t in cursor.tables(tableType='TABLE')] if not used_live_database else []
+        use_appuntamenti = (not used_live_database) and ('appuntamenti' in tables)
+        
         if use_appuntamenti:
             print("[Sync] Found new Appuntamenti table. Querying it directly...")
             
@@ -283,7 +353,7 @@ def fetch_access_data(db_path):
                 interno = f"{interno_raw}_{date_str_key}_{venditore_key}"
                 
                 data.append((interno, cliente, venditore, data_ora, luogo, note, cancellato, tipo))
-        else:
+        elif not used_live_database:
             print("[Sync] Appuntamenti table not found. Using fallback Database1 table...")
             # Try querying with [Sede], [Data fatturazione CE], [Testo3]
             has_sede = False
@@ -607,79 +677,58 @@ def upsert_to_postgresql(data):
             except Exception:
                 pass
 
-    # 2. Push synced records directly to live Cloud database on Vercel (ALWAYS RUNS)
+    # 2. Direct Supabase Cloud Database Sync (fast, 100% reliable, prunes rescheduled/deleted upcoming rows)
+    sb_conn = None
     try:
-        payload_appts = []
-        for item in deduplicated_data:
-            # item: (intorno, cliente, venditore, data_ora, luogo, note, cancellato, tipo)
-            d_ora = item[3].isoformat() if item[3] else None
-            payload_appts.append({
-                "intorno": str(item[0]),
-                "cliente": item[1],
-                "venditore": item[2],
-                "data_ora": d_ora,
-                "luogo": item[4],
-                "note": item[5],
-                "cancellato": bool(item[6]) if item[6] is not None else False,
-                "tipo": item[7]
-            })
+        sb_conn = psycopg2.connect(SUPABASE_DB_CONN_STR)
+        sb_cur = sb_conn.cursor()
 
-        chunk_size = 300
-        total_pushed = 0
-        for i in range(0, len(payload_appts), chunk_size):
-            chunk = payload_appts[i:i + chunk_size]
-            req_data = json.dumps({"appointments": chunk}).encode('utf-8')
-            
-            # Push to local Node server (which writes directly to Supabase DB)
+        sb_upsert_query = """
+            INSERT INTO public.appointments (intorno, cliente, venditore, data_ora, luogo, note, cancellato, tipo, last_sync)
+            VALUES %s
+            ON CONFLICT (intorno)
+            DO UPDATE SET
+                cliente = EXCLUDED.cliente,
+                venditore = EXCLUDED.venditore,
+                data_ora = EXCLUDED.data_ora,
+                luogo = EXCLUDED.luogo,
+                note = EXCLUDED.note,
+                cancellato = EXCLUDED.cancellato,
+                tipo = EXCLUDED.tipo,
+                last_sync = CURRENT_TIMESTAMP;
+        """
+        execute_values(
+            sb_cur,
+            sb_upsert_query,
+            deduplicated_data,
+            template="(%s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)",
+            page_size=500
+        )
+
+        # Prune stale/rescheduled upcoming appointments (>= today) that no longer exist in Access
+        from datetime import datetime as _dt
+        today_start = _dt.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        active_upcoming_intorni = [
+            str(item[0]) for item in deduplicated_data
+            if item[3] is not None and item[3] >= today_start
+        ]
+        if active_upcoming_intorni:
+            sb_cur.execute(
+                "DELETE FROM public.appointments WHERE data_ora >= CURRENT_DATE AND intorno NOT IN %s",
+                (tuple(active_upcoming_intorni),)
+            )
+
+        sb_conn.commit()
+        sb_cur.close()
+        print(f"[LIVE CLOUD SYNC] Synced {len(deduplicated_data)} live appointments ({len(active_upcoming_intorni)} upcoming) directly to Supabase DB!", flush=True)
+    except Exception as cloud_err:
+        print(f"[LIVE CLOUD SYNC WARNING] Direct Supabase sync error: {cloud_err}", flush=True)
+    finally:
+        if sb_conn:
             try:
-                local_req = urllib.request.Request(
-                    'http://localhost:5000/api/sync/push-appointments',
-                    data=req_data,
-                    headers={
-                        'Content-Type': 'application/json',
-                        'x-sync-key': 'rossomandi_secret_sync_2026'
-                    },
-                    method='POST'
-                )
-                with urllib.request.urlopen(local_req, timeout=10) as resp:
-                    pass
+                sb_conn.close()
             except Exception:
                 pass
-
-            # Push to Vercel Cloud server
-            try:
-                cloud_url = 'https://rossomandi-auto-srl.vercel.app/api/sync/push-appointments'
-                cloud_req = urllib.request.Request(
-                    cloud_url,
-                    data=req_data,
-                    headers={
-                        'Content-Type': 'application/json',
-                        'x-sync-key': 'rossomandi_secret_sync_2026'
-                    },
-                    method='POST'
-                )
-                with urllib.request.urlopen(cloud_req, timeout=30) as resp:
-                    total_pushed += len(chunk)
-            except Exception as e:
-                # Fallback to backend domain if needed
-                try:
-                    fb_req = urllib.request.Request(
-                        'https://rossomandi-backend.vercel.app/api/sync/push-appointments',
-                        data=req_data,
-                        headers={
-                            'Content-Type': 'application/json',
-                            'x-sync-key': 'rossomandi_secret_sync_2026'
-                        },
-                        method='POST'
-                    )
-                    with urllib.request.urlopen(fb_req, timeout=30) as resp:
-                        total_pushed += len(chunk)
-                except Exception:
-                    pass
-
-        print(f"[LIVE CLOUD SYNC] Synced appointments to Supabase via local server & Vercel!", flush=True)
-    except Exception as cloud_err:
-        print(f"[LIVE CLOUD SYNC WARNING] Cloud sync error: {cloud_err}", flush=True)
 
 def fetch_stock_usato_data(db_path):
     """Connects to Access DB and fetches all rows from StockUsato table safely."""
