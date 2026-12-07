@@ -2860,7 +2860,7 @@ app.post('/api/segnalatori/send-preventivo-request', async (req, res) => {
 
     // 2. If channel is email (or both), send email to BDC
     if (channel !== 'whatsapp_only') {
-      const targetBdcEmail = 'rossomandi.club@rossomandi.com';
+      const targetBdcEmail = 'rossomandiclub@rossomandi.com';
       const transporter = getSmtpTransporter();
 
       const mailSubject = `Nuova Richiesta Preventivo da QR Segnalatore [${codeDisplay}] - Cliente: ${client_name}`;
