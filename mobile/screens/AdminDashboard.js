@@ -296,7 +296,7 @@ export default function AdminDashboard({ navigation, route }) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.bannerContainer}>
-          <Image 
+          <Image
             source={require('../assets/images/banner.png')}
             style={styles.bannerImage}
             resizeMode="contain"
@@ -369,13 +369,7 @@ export default function AdminDashboard({ navigation, route }) {
                 },
               ]}
               activeOpacity={0.85}
-              onPress={() => {
-                if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                  window.alert('Sezione Commerciante in arrivo a breve!');
-                } else {
-                  Alert.alert('Commerciante', 'Sezione Commerciante in arrivo a breve!');
-                }
-              }}
+              onPress={() => navigation.navigate('Commerciante', { user, token })}
             >
               <View style={styles.clayButtonInner}>
                 <Text style={styles.clayButtonEmoji}>🏪</Text>
@@ -472,8 +466,8 @@ export default function AdminDashboard({ navigation, route }) {
               </View>
 
               <View style={styles.drawerList}>
-                <TouchableOpacity 
-                  style={styles.drawerItem} 
+                <TouchableOpacity
+                  style={styles.drawerItem}
                   onPress={() => {
                     setDrawerVisible(false);
                     setPasswordModalVisible(true);
@@ -506,7 +500,7 @@ export default function AdminDashboard({ navigation, route }) {
                   />
                 </View>
 
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.drawerItem}
                   onPress={() => setLanguage(l => l === 'IT' ? 'EN' : 'IT')}
                 >
@@ -528,8 +522,8 @@ export default function AdminDashboard({ navigation, route }) {
                 </TouchableOpacity>
 
                 {/* Permanent Delete Account Button (Underneath Informazioni App) */}
-                <TouchableOpacity 
-                  style={styles.drawerItem} 
+                <TouchableOpacity
+                  style={styles.drawerItem}
                   onPress={() => {
                     const performDeleteAccount = async () => {
                       try {
@@ -580,8 +574,8 @@ export default function AdminDashboard({ navigation, route }) {
                 </TouchableOpacity>
 
                 {/* Log Out Button (At Bottom) */}
-                <TouchableOpacity 
-                  style={[styles.drawerItem, { borderBottomWidth: 0, marginTop: 12 }]} 
+                <TouchableOpacity
+                  style={[styles.drawerItem, { borderBottomWidth: 0, marginTop: 12 }]}
                   onPress={() => {
                     setDrawerVisible(false);
                     navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
@@ -596,10 +590,10 @@ export default function AdminDashboard({ navigation, route }) {
             </ScrollView>
           </View>
 
-          <TouchableOpacity 
-            style={{ flex: 1 }} 
-            activeOpacity={1} 
-            onPress={() => setDrawerVisible(false)} 
+          <TouchableOpacity
+            style={{ flex: 1 }}
+            activeOpacity={1}
+            onPress={() => setDrawerVisible(false)}
           />
         </View>
       </Modal>
@@ -654,13 +648,13 @@ export default function AdminDashboard({ navigation, route }) {
 
                 {/* Role Pills */}
                 <View style={{ flexDirection: 'row', gap: 8, marginVertical: 10 }}>
-                  <TouchableOpacity 
+                  <TouchableOpacity
                     style={[styles.rolePill, formRole === 'seller' && styles.rolePillActive]}
                     onPress={() => setFormRole('seller')}
                   >
                     <Text style={[styles.rolePillText, formRole === 'seller' && styles.rolePillTextActive]}>💼 Venditore</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity 
+                  <TouchableOpacity
                     style={[styles.rolePill, formRole === 'admin' && styles.rolePillActive]}
                     onPress={() => setFormRole('admin')}
                   >
@@ -762,15 +756,15 @@ export default function AdminDashboard({ navigation, route }) {
             </Text>
 
             <View style={{ flexDirection: 'row', gap: 12, width: '100%', justifyContent: 'center' }}>
-              <TouchableOpacity 
-                style={[styles.dialogCancelBtn, { flex: 1, alignItems: 'center' }]} 
+              <TouchableOpacity
+                style={[styles.dialogCancelBtn, { flex: 1, alignItems: 'center' }]}
                 onPress={() => setUserToDelete(null)}
               >
                 <Text style={styles.dialogCancelText}>{t.cancel}</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity 
-                style={[styles.dialogSubmitBtn, { flex: 1, backgroundColor: '#E53935', alignItems: 'center' }]} 
+              <TouchableOpacity
+                style={[styles.dialogSubmitBtn, { flex: 1, backgroundColor: '#E53935', alignItems: 'center' }]}
                 onPress={() => handleDeleteUser(userToDelete?.id, userToDelete?.name)}
                 disabled={deletingUser}
               >
@@ -822,15 +816,15 @@ export default function AdminDashboard({ navigation, route }) {
             />
 
             <View style={styles.dialogBtnRow}>
-              <TouchableOpacity 
-                style={styles.dialogCancelBtn} 
+              <TouchableOpacity
+                style={styles.dialogCancelBtn}
                 onPress={() => setPasswordModalVisible(false)}
               >
                 <Text style={styles.dialogCancelText}>{t.cancel}</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity 
-                style={styles.dialogSubmitBtn} 
+              <TouchableOpacity
+                style={styles.dialogSubmitBtn}
                 onPress={handleChangePassword}
                 disabled={changingPassword}
               >

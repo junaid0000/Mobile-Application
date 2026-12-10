@@ -3166,6 +3166,167 @@ app.post('/api/segnalatori/forgot-password', async (req, res) => {
   }
 });
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// COMMERCIANTE — VENDOR CAR PHOTO UPLOAD (TRIAL MODULE)
+// ═══════════════════════════════════════════════════════════════════════════════
+const uploadCommercianteMemory = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }
+});
+
+async function ensureCommercianteTable() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS commerciante_cars (
+      id SERIAL PRIMARY KEY,
+      title VARCHAR(255),
+      targa VARCHAR(50),
+      prezzo VARCHAR(80),
+      note TEXT,
+      image_url TEXT NOT NULL,
+      image_filename VARCHAR(255),
+      uploaded_by_name VARCHAR(150),
+      uploaded_by_code VARCHAR(50),
+      uploaded_by_email VARCHAR(150),
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+}
+
+// GET all uploaded Commerciante car photos
+app.get('/api/commerciante/cars', async (req, res) => {
+  try {
+    await ensureCommercianteTable();
+    const result = await db.query(
+      'SELECT * FROM commerciante_cars ORDER BY created_at DESC LIMIT 200'
+    );
+    res.json({ cars: result.rows });
+  } catch (err) {
+    console.error('Error fetching commerciante cars:', err.message);
+    res.status(500).json({ error: 'Errore nel caricamento delle foto auto: ' + err.message });
+  }
+});
+
+// POST upload a car photo (supports multipart file OR base64 JSON for seamless Web/Mobile uploads)
+app.post('/api/commerciante/upload', uploadCommercianteMemory.single('file'), async (req, res) => {
+  try {
+    await ensureCommercianteTable();
+    const {
+      title,
+      targa,
+      prezzo,
+      note,
+      uploaded_by_name,
+      uploaded_by_code,
+      uploaded_by_email,
+      image_base64,
+      filename,
+      content_type
+    } = req.body || {};
+
+    let fileBuffer = null;
+    let mimeType = 'image/jpeg';
+    let ext = '.jpg';
+
+    if (req.file && req.file.buffer) {
+      fileBuffer = req.file.buffer;
+      mimeType = req.file.mimetype || 'image/jpeg';
+      const origExt = path.extname(req.file.originalname || '').toLowerCase();
+      if (['.jpg', '.jpeg', '.png', '.webp'].includes(origExt)) {
+        ext = origExt;
+      } else if (mimeType.includes('png')) {
+        ext = '.png';
+      } else if (mimeType.includes('webp')) {
+        ext = '.webp';
+      }
+    } else if (image_base64) {
+      let cleanBase64 = String(image_base64).trim();
+      const dataUrlMatch = cleanBase64.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+      if (dataUrlMatch) {
+        mimeType = dataUrlMatch[1];
+        cleanBase64 = dataUrlMatch[2];
+      } else if (content_type) {
+        mimeType = content_type;
+      }
+      if (mimeType.includes('png')) ext = '.png';
+      else if (mimeType.includes('webp')) ext = '.webp';
+      else if (filename && path.extname(filename)) {
+        const fnExt = path.extname(filename).toLowerCase();
+        if (['.jpg', '.jpeg', '.png', '.webp'].includes(fnExt)) ext = fnExt;
+      }
+      fileBuffer = Buffer.from(cleanBase64, 'base64');
+    }
+
+    if (!fileBuffer || fileBuffer.length === 0) {
+      return res.status(400).json({ error: 'Seleziona una foto dell\'auto prima di caricare.' });
+    }
+
+    const safeRand = Math.round(Math.random() * 1e6);
+    const storageFilename = `commerciante_${Date.now()}_${safeRand}${ext}`;
+
+    const cloudUrl = await uploadToSupabase('car-images', storageFilename, fileBuffer, mimeType);
+    if (!cloudUrl) {
+      return res.status(500).json({ error: 'Errore durante il salvataggio della foto nel cloud.' });
+    }
+
+    const cleanTitle = (title && String(title).trim()) || 'Vettura Commerciante';
+    const cleanTarga = targa ? String(targa).trim().toUpperCase() : null;
+    const cleanPrezzo = prezzo ? String(prezzo).trim() : null;
+    const cleanNote = note ? String(note).trim() : null;
+
+    const insertRes = await db.query(
+      `INSERT INTO commerciante_cars (
+        title, targa, prezzo, note, image_url, image_filename,
+        uploaded_by_name, uploaded_by_code, uploaded_by_email
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *`,
+      [
+        cleanTitle,
+        cleanTarga,
+        cleanPrezzo,
+        cleanNote,
+        cloudUrl,
+        storageFilename,
+        uploaded_by_name ? String(uploaded_by_name).trim() : 'Venditore',
+        uploaded_by_code ? String(uploaded_by_code).trim() : null,
+        uploaded_by_email ? String(uploaded_by_email).trim() : null
+      ]
+    );
+
+    res.json({
+      success: true,
+      car: insertRes.rows[0],
+      message: 'Foto auto caricata con successo!'
+    });
+  } catch (err) {
+    console.error('Error uploading commerciante car photo:', err.message);
+    res.status(500).json({ error: 'Errore durante il caricamento: ' + err.message });
+  }
+});
+
+// DELETE a Commerciante car photo
+app.delete('/api/commerciante/cars/:id', async (req, res) => {
+  try {
+    await ensureCommercianteTable();
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ error: 'ID non valido' });
+    }
+    const existing = await db.query('SELECT image_filename FROM commerciante_cars WHERE id = $1', [id]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ error: 'Auto non trovata' });
+    }
+    const fname = existing.rows[0].image_filename;
+    if (fname) {
+      await deleteFromSupabase('car-images', fname).catch(() => {});
+    }
+    await db.query('DELETE FROM commerciante_cars WHERE id = $1', [id]);
+    res.json({ success: true, message: 'Foto eliminata con successo!' });
+  } catch (err) {
+    console.error('Error deleting commerciante car:', err.message);
+    res.status(500).json({ error: 'Errore durante l\'eliminazione: ' + err.message });
+  }
+});
+
 // Single Page Application fallback for web navigation
 app.use((req, res, next) => {
   if (req.method !== 'GET') {
