@@ -3025,6 +3025,161 @@ app.get('/api/segnalatori/history/:code', async (req, res) => {
   }
 });
 
+// GET unified all-clients progress list across ALL Segnalatori (Admin overview page)
+app.get('/api/segnalatori/admin/all-clients', async (req, res) => {
+  try {
+    await ensureSegnalatoriTable();
+
+    // 1. Load all Segnalatori to attach exact Name + Full Code (e.g. 9V -> Leonetti Valentina)
+    const segRes = await db.query(
+      'SELECT codice, full_code, cognome_nome, tipo, tariffa_provv FROM segnalatori_access'
+    );
+    const segByNum = new Map();
+    const segByCode = new Map();
+    for (const s of segRes.rows) {
+      const num = parseInt(s.codice, 10);
+      const codeUpper = String(s.full_code || `${s.codice}${s.tipo || ''}`).trim().toUpperCase();
+      const info = {
+        codice: num,
+        full_code: codeUpper,
+        cognome_nome: String(s.cognome_nome || '').trim() || `Segnalatore ${codeUpper}`,
+        tariffa_provv: s.tariffa_provv || 0
+      };
+      if (!isNaN(num)) segByNum.set(num, info);
+      if (codeUpper) segByCode.set(codeUpper, info);
+    }
+
+    // Helper to parse dd/mm/yyyy date strings into comparable timestamp for newest-first sorting
+    const parseItDateMs = (str) => {
+      if (!str) return 0;
+      const s = String(str).trim();
+      const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+      if (m) {
+        const d = parseInt(m[1], 10);
+        const mo = parseInt(m[2], 10) - 1;
+        let y = parseInt(m[3], 10);
+        if (y < 100) y += 2000;
+        const dt = new Date(y, mo, d).getTime();
+        return isNaN(dt) ? 0 : dt;
+      }
+      const parsed = Date.parse(s);
+      return isNaN(parsed) ? 0 : parsed;
+    };
+
+    // 2. Fetch all Access TrackingSegnalatori rows
+    const trackRes = await db.query(
+      'SELECT * FROM tracking_segnalatori_access ORDER BY indice DESC'
+    );
+
+    // 3. Fetch all QR scan requests from segnalatori_clienti_history
+    const qrRes = await db.query(
+      'SELECT * FROM segnalatori_clienti_history ORDER BY created_at DESC'
+    );
+
+    const clientsMap = new Map();
+
+    for (const row of trackRes.rows) {
+      const clientName = String(row.cliente || 'Cliente').trim();
+      const segNum = parseInt(row.segnalatore_num, 10);
+      const segInfo = !isNaN(segNum) ? segByNum.get(segNum) : null;
+      const segCode = segInfo ? segInfo.full_code : (isNaN(segNum) ? '-' : String(segNum));
+      const segName = segInfo ? segInfo.cognome_nome : `Segnalatore #${segCode}`;
+
+      const hasPrev = Boolean(row.preventivo_data && String(row.preventivo_data).trim());
+      const hasFin = Boolean(row.approvazione_finanziamento && String(row.approvazione_finanziamento).trim());
+      const hasCons = Boolean(row.consegne && String(row.consegne).trim());
+
+      let progress = 25;
+      if (hasCons) progress = 100;
+      else if (hasFin) progress = 75;
+      else if (hasPrev) progress = 50;
+
+      const latestDateMs = Math.max(
+        parseItDateMs(row.consegne),
+        parseItDateMs(row.approvazione_finanziamento),
+        parseItDateMs(row.preventivo_data)
+      );
+
+      const key = `${segNum}_${clientName.toLowerCase()}`;
+      clientsMap.set(key, {
+        id: `acc_${row.indice}`,
+        indice: row.indice,
+        client_name: clientName,
+        client_phone: '',
+        client_email: '',
+        message: '',
+        preventivo_data: row.preventivo_data || null,
+        approvazione_finanziamento: row.approvazione_finanziamento || null,
+        consegne: row.consegne || null,
+        tariffa_provv: row.tariffa_provv || 0,
+        progress,
+        qr_date: null,
+        source: 'access',
+        segnalatore_code: segCode,
+        segnalatore_name: segName,
+        segnalatore_num: isNaN(segNum) ? null : segNum,
+        sort_ts: latestDateMs || 0,
+        sort_indice: parseInt(row.indice, 10) || 0
+      });
+    }
+
+    for (const qRow of qrRes.rows) {
+      const clientName = String(qRow.client_name || 'Cliente').trim();
+      const rawCode = String(qRow.segnalatore_code || '').trim().toUpperCase();
+      const numMatch = rawCode.match(/\d+/);
+      const segNum = numMatch ? parseInt(numMatch[0], 10) : -1;
+      const segInfo = segByCode.get(rawCode) || (!isNaN(segNum) ? segByNum.get(segNum) : null);
+      const segCode = segInfo ? segInfo.full_code : (rawCode || '-');
+      const segName = segInfo ? segInfo.cognome_nome : (String(qRow.segnalatore_name || '').trim() || `Segnalatore ${segCode}`);
+      const qrTs = qRow.created_at ? new Date(qRow.created_at).getTime() : 0;
+
+      const key = `${segNum}_${clientName.toLowerCase()}`;
+      if (clientsMap.has(key)) {
+        const existing = clientsMap.get(key);
+        existing.client_phone = existing.client_phone || qRow.client_phone || '';
+        existing.client_email = existing.client_email || qRow.client_email || '';
+        existing.message = existing.message || qRow.message || '';
+        existing.qr_date = qRow.created_at;
+        existing.sort_ts = Math.max(existing.sort_ts || 0, qrTs);
+      } else {
+        clientsMap.set(key, {
+          id: `qr_${qRow.id}`,
+          indice: null,
+          client_name: clientName,
+          client_phone: qRow.client_phone || '',
+          client_email: qRow.client_email || '',
+          message: qRow.message || '',
+          preventivo_data: null,
+          approvazione_finanziamento: null,
+          consegne: null,
+          tariffa_provv: 0,
+          progress: 25,
+          qr_date: qRow.created_at,
+          source: 'qr',
+          segnalatore_code: segCode,
+          segnalatore_name: segName,
+          segnalatore_num: segNum >= 0 ? segNum : null,
+          sort_ts: qrTs,
+          sort_indice: 0
+        });
+      }
+    }
+
+    // Sort newest first (by latest activity/registration date, then by highest pratica indice)
+    const allClients = Array.from(clientsMap.values()).sort((a, b) => {
+      if ((b.sort_ts || 0) !== (a.sort_ts || 0)) {
+        return (b.sort_ts || 0) - (a.sort_ts || 0);
+      }
+      return (b.sort_indice || 0) - (a.sort_indice || 0);
+    });
+
+    res.json({ clients: allClients, total: allClients.length });
+  } catch (err) {
+    console.error('Error fetching admin all-clients:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST sync TrackingSegnalatori from Access (isolated, called by sync.py)
 app.post('/api/sync/push-tracking-segnalatori', async (req, res) => {
   try {

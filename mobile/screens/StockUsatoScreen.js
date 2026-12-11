@@ -41,8 +41,27 @@ export default function StockUsatoScreen({ navigation, route }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterMode, setFilterMode] = useState('ALL'); // ALL, PRONTA, DIESEL, BENZINA
+  const [filterMode, setFilterMode] = useState('ALL'); // ALL, PRONTA, DIESEL, BENZINA, GPL, HYBRID
   const [selectedCar, setSelectedCar] = useState(null);
+
+  // Fuel classification helpers covering all Access Carburante formats
+  // (Benzina, Diesel, GPL, Benzina|Gas, ibrida, IBRIDO, BENZINA IBRIDO, Mild Hybrid, DIESEL MILD HYBRID, etc.)
+  const isGplFuel = (carb) => {
+    const c = String(carb || '').toLowerCase();
+    return c.includes('gpl') || c.includes('gas') || c.includes('bifuel') || c.includes('metan');
+  };
+  const isHybridFuel = (carb) => {
+    const c = String(carb || '').toLowerCase();
+    return c.includes('ibrid') || c.includes('hybrid') || c.includes('hev') || c.includes('phev');
+  };
+  const isDieselFuel = (carb) => {
+    const c = String(carb || '').toLowerCase();
+    return c.includes('diesel') && !isHybridFuel(c);
+  };
+  const isBenzinaFuel = (carb) => {
+    const c = String(carb || '').toLowerCase();
+    return c.includes('benzin') && !isGplFuel(c) && !isHybridFuel(c);
+  };
 
   const fetchStock = async () => {
     try {
@@ -89,15 +108,20 @@ export default function StockUsatoScreen({ navigation, route }) {
       const matchesSearch = !q ||
         (item.marca && item.marca.toLowerCase().includes(q)) ||
         (item.versione && item.versione.toLowerCase().includes(q)) ||
-        (item.targa && item.targa.toLowerCase().includes(q));
+        (item.targa && item.targa.toLowerCase().includes(q)) ||
+        (item.carburante && item.carburante.toLowerCase().includes(q));
 
       let matchesFilter = true;
       if (filterMode === 'PRONTA') {
         matchesFilter = !!item.pronta;
       } else if (filterMode === 'DIESEL') {
-        matchesFilter = item.carburante && item.carburante.toLowerCase().includes('diesel');
+        matchesFilter = isDieselFuel(item.carburante);
       } else if (filterMode === 'BENZINA') {
-        matchesFilter = item.carburante && item.carburante.toLowerCase().includes('benzin');
+        matchesFilter = isBenzinaFuel(item.carburante);
+      } else if (filterMode === 'GPL') {
+        matchesFilter = isGplFuel(item.carburante);
+      } else if (filterMode === 'HYBRID') {
+        matchesFilter = isHybridFuel(item.carburante);
       }
 
       return matchesSearch && matchesFilter;
@@ -252,14 +276,36 @@ export default function StockUsatoScreen({ navigation, route }) {
             style={[s.chip, filterMode === 'DIESEL' && s.chipActive]}
             onPress={() => setFilterMode('DIESEL')}
           >
-            <Text style={[s.chipText, filterMode === 'DIESEL' && s.chipTextActive]}>⛽ Diesel</Text>
+            <Text style={[s.chipText, filterMode === 'DIESEL' && s.chipTextActive]}>
+              ⛽ Diesel ({stock.filter(x => isDieselFuel(x.carburante)).length})
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[s.chip, filterMode === 'BENZINA' && s.chipActive]}
             onPress={() => setFilterMode('BENZINA')}
           >
-            <Text style={[s.chipText, filterMode === 'BENZINA' && s.chipTextActive]}>⛽ Benzina</Text>
+            <Text style={[s.chipText, filterMode === 'BENZINA' && s.chipTextActive]}>
+              ⛽ Benzina ({stock.filter(x => isBenzinaFuel(x.carburante)).length})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[s.chip, filterMode === 'GPL' && s.chipActive]}
+            onPress={() => setFilterMode('GPL')}
+          >
+            <Text style={[s.chipText, filterMode === 'GPL' && s.chipTextActive]}>
+              🔥 GPL ({stock.filter(x => isGplFuel(x.carburante)).length})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[s.chip, filterMode === 'HYBRID' && s.chipActiveGreen]}
+            onPress={() => setFilterMode('HYBRID')}
+          >
+            <Text style={[s.chipText, filterMode === 'HYBRID' && s.chipTextActiveGreen]}>
+              🌿 Hyb / Ibrida ({stock.filter(x => isHybridFuel(x.carburante)).length})
+            </Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
