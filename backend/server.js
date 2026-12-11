@@ -2549,6 +2549,8 @@ async function ensureSegnalatoriTable() {
   `);
   try {
     await db.query('ALTER TABLE segnalatori_access ADD COLUMN IF NOT EXISTS custom_password_set BOOLEAN DEFAULT false');
+    await db.query('ALTER TABLE segnalatori_access ADD COLUMN IF NOT EXISTS email_pending_since_ms BIGINT');
+    await db.query('ALTER TABLE segnalatori_access ADD COLUMN IF NOT EXISTS pending_old_code VARCHAR(30)');
   } catch (e) { }
 }
 
@@ -2639,21 +2641,55 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
       let shouldSendWelcomeEmail = false;
       let welcomeEmailSentFlag = existing ? existing.welcome_email_sent : false;
       let lastEmailedTo = existing ? existing.last_emailed_to : null;
-      const isCodeUpdated = Boolean(priorSegnalatoreCode);
+      let nextEmailPendingSinceMs = existing && existing.email_pending_since_ms ? Number(existing.email_pending_since_ms) : null;
+      let nextPendingOldCode = existing && existing.pending_old_code ? String(existing.pending_old_code).trim().toUpperCase() : null;
+
+      // Remember prior code across the 30-second stability wait window
+      const effectivePriorCode = priorSegnalatoreCode || (nextPendingOldCode && nextPendingOldCode !== fullCode ? nextPendingOldCode : null);
+      const isCodeUpdated = Boolean(effectivePriorCode);
+
+      // Require complete form before starting the 30-second email stability countdown:
+      // Name + Tipo (e.g. P/C/O) + Attivo checked + valid email format
+      const hasValidEmailFormat = Boolean(cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail));
+      const isCompleteForEmail = Boolean(cognomeNome && tipo && attivo && hasValidEmailFormat);
 
       if (isFirstRun) {
         // Never send emails to the pre-existing rows in Access!
         welcomeEmailSentFlag = true;
         lastEmailedTo = cleanEmail || null;
         shouldSendWelcomeEmail = false;
-      } else if (cleanEmail && attivo) {
-        if (!existing) {
-          // Brand new Segnalatore OR moved to a new Codice in Access by BDC!
-          shouldSendWelcomeEmail = true;
-        } else if (existing.last_emailed_to !== cleanEmail) {
-          // BDC updated or corrected the email address in Access!
-          shouldSendWelcomeEmail = true;
+        nextEmailPendingSinceMs = null;
+        nextPendingOldCode = null;
+      } else if (isCompleteForEmail) {
+        const needsEmail = !existing || !existing.welcome_email_sent || existing.last_emailed_to !== cleanEmail;
+        if (needsEmail) {
+          const rowChangedSinceLastSync = !existing ||
+            String(existing.cognome_nome || '').trim() !== cognomeNome ||
+            String(existing.tipo || '').trim().toUpperCase() !== tipo ||
+            String(existing.email || '').trim().toLowerCase() !== cleanEmail ||
+            Boolean(existing.attivo) !== attivo;
+
+          const nowMs = Date.now();
+          if (rowChangedSinceLastSync || !nextEmailPendingSinceMs) {
+            // BDC just created or edited this row — start/reset 30-second stability countdown
+            nextEmailPendingSinceMs = nowMs;
+            nextPendingOldCode = effectivePriorCode || null;
+            shouldSendWelcomeEmail = false;
+          } else if ((nowMs - nextEmailPendingSinceMs) >= 30000) {
+            // Complete and untouched for 30+ seconds — safe to send Welcome / Code-Update email now!
+            shouldSendWelcomeEmail = true;
+          } else {
+            // Still inside the 30-second grace window
+            shouldSendWelcomeEmail = false;
+          }
+        } else {
+          nextEmailPendingSinceMs = null;
+          nextPendingOldCode = null;
         }
+      } else {
+        // Row is incomplete or inactive — reset any pending countdown
+        nextEmailPendingSinceMs = null;
+        nextPendingOldCode = null;
       }
 
       const preservedCustomPass = (existing && existing.custom_password_set === true) || priorCustomPasswordSet;
@@ -2663,9 +2699,10 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
         INSERT INTO segnalatori_access (
           codice, full_code, cognome_nome, tipo, tariffa_provv, attivo,
           data_attivazione, telefono, email, indirizzo, provincia, cap,
-          welcome_email_sent, last_emailed_to, custom_password_set, updated_at
+          welcome_email_sent, last_emailed_to, custom_password_set,
+          email_pending_since_ms, pending_old_code, updated_at
         )
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CURRENT_TIMESTAMP)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,CURRENT_TIMESTAMP)
         ON CONFLICT (codice) DO UPDATE SET
           full_code = EXCLUDED.full_code,
           cognome_nome = EXCLUDED.cognome_nome,
@@ -2681,12 +2718,15 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
           welcome_email_sent = EXCLUDED.welcome_email_sent,
           last_emailed_to = EXCLUDED.last_emailed_to,
           custom_password_set = EXCLUDED.custom_password_set,
+          email_pending_since_ms = EXCLUDED.email_pending_since_ms,
+          pending_old_code = EXCLUDED.pending_old_code,
           updated_at = CURRENT_TIMESTAMP
       `, [
         codice, fullCode, cognomeNome, tipo, tariffa, attivo,
         item.data_attivazione || null, telefono || null, cleanEmail || null,
         item.indirizzo || null, item.provincia || null, item.cap ? String(item.cap) : null,
-        welcomeEmailSentFlag, lastEmailedTo, preservedCustomPass
+        welcomeEmailSentFlag, lastEmailedTo, preservedCustomPass,
+        nextEmailPendingSinceMs, nextPendingOldCode
       ]);
 
       // Sync login account in `users` table if they have a valid email (or allow login by code)
@@ -2736,7 +2776,7 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
               : `🔑 Nuova Password di accesso: ${defaultPlainPass}`;
 
             mailSubject = `Aggiornamento Codice Segnalatore Rossomandi Auto: ${fullCode}`;
-            mailBody = `Gentile ${cognomeNome},\n\nTi informiamo che il tuo Codice Personale Segnalatore Rossomandi Auto è stato aggiornato da ${priorSegnalatoreCode} a ${fullCode}.\n\nEcco i tuoi dati aggiornati per accedere all'applicazione:\n🔗 Link Applicazione: ${appUrl}\n📧 Email (Utente): ${cleanEmail}\n${passwordLine}\n🏷️ Nuovo Codice Personale: ${fullCode}\n\nAccedi all'app per utilizzare il tuo nuovo QR Code aggiornato nella sezione "Il mio codice personale". Se hai bisogno di una nuova password, clicca su "Password dimenticata?" nella pagina di accesso.\n\nCordiali saluti,\nRossomandi Auto S.R.L.`;
+            mailBody = `Gentile ${cognomeNome},\n\nTi informiamo che il tuo Codice Personale Segnalatore Rossomandi Auto è stato aggiornato da ${effectivePriorCode} a ${fullCode}.\n\nEcco i tuoi dati aggiornati per accedere all'applicazione:\n🔗 Link Applicazione: ${appUrl}\n📧 Email (Utente): ${cleanEmail}\n${passwordLine}\n🏷️ Nuovo Codice Personale: ${fullCode}\n\nAccedi all'app per utilizzare il tuo nuovo QR Code aggiornato nella sezione "Il mio codice personale". Se hai bisogno di una nuova password, clicca su "Password dimenticata?" nella pagina di accesso.\n\nCordiali saluti,\nRossomandi Auto S.R.L.`;
           } else {
             // Brand-new Segnalatore Welcome Email
             mailSubject = `Benvenuto in Rossomandi Auto - Credenziali e Codice Segnalatore: ${fullCode}`;
@@ -2751,7 +2791,7 @@ app.post('/api/sync/push-segnalatori', async (req, res) => {
           });
 
           await db.query(
-            'UPDATE segnalatori_access SET welcome_email_sent = true, last_emailed_to = $1 WHERE codice = $2',
+            'UPDATE segnalatori_access SET welcome_email_sent = true, last_emailed_to = $1, email_pending_since_ms = NULL, pending_old_code = NULL WHERE codice = $2',
             [cleanEmail, codice]
           );
           emailsSentCount++;
