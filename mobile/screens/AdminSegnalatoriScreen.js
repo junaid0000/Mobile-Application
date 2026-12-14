@@ -16,9 +16,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import axios from 'axios';
 import { BASE_URL } from '../config/apiConfig';
 
-// Compact Progress-Line Diagram Row for Admin Unified All-Clients View
-// Shows Client + 25%/50%/75%/100% Progress Line + Segnalatore Name & Codice at the end
-function AdminClientProgressRow({ item, idx, onPressSegnalatore }) {
+// Clean, Simple Progress-Line Row for Admin Unified All-Clients View
+// When showSegnalatoreBadge=false (inside Grouped by Segnalatore card), hides redundant Segnalatore pill for ultra-clean UI
+function AdminClientProgressRow({ item, idx, showSegnalatoreBadge = false, onPressSegnalatore }) {
   const progress = item.progress || 25;
   const step1Done = progress >= 25;
   const step2Done = progress >= 50;
@@ -29,28 +29,28 @@ function AdminClientProgressRow({ item, idx, onPressSegnalatore }) {
     progress === 100
       ? '#DCFCE7'
       : progress === 75
-      ? '#EDE9FE'
-      : progress === 50
-      ? '#DBEAFE'
-      : '#FEF3C7';
+        ? '#EDE9FE'
+        : progress === 50
+          ? '#DBEAFE'
+          : '#FEF3C7';
 
   const badgeColor =
     progress === 100
       ? '#15803D'
       : progress === 75
-      ? '#6D28D9'
-      : progress === 50
-      ? '#1D4ED8'
-      : '#B45309';
+        ? '#6D28D9'
+        : progress === 50
+          ? '#1D4ED8'
+          : '#B45309';
 
   const barFillColor =
     progress === 100
       ? '#16A34A'
       : progress === 75
-      ? '#7C3AED'
-      : progress === 50
-      ? '#2563EB'
-      : '#F59E0B';
+        ? '#7C3AED'
+        : progress === 50
+          ? '#2563EB'
+          : '#F59E0B';
 
   const steps = [
     {
@@ -87,10 +87,10 @@ function AdminClientProgressRow({ item, idx, onPressSegnalatore }) {
     <View
       style={[
         styles.compactDiagramCard,
-        { backgroundColor: isEven ? '#FFFFFF' : '#F8FAFC' },
+        { backgroundColor: isEven ? '#FFFFFF' : '#FAFCFF' },
       ]}
     >
-      {/* Top Row: Client Name + Pratica on Left | Percentage Pill + Segnalatore & Codice at End */}
+      {/* Top Row: Client Name + Pratica on Left | Clean Percentage Pill (+ Segnalatore in Chronological mode) */}
       <View style={styles.compactCardTop}>
         <View style={styles.compactNameRow}>
           <Text style={styles.compactRowNum}>{idx + 1}.</Text>
@@ -114,25 +114,26 @@ function AdminClientProgressRow({ item, idx, onPressSegnalatore }) {
             </Text>
           </View>
 
-          {/* Segnalatore Attribution (Name + Codice) at the end */}
-          <TouchableOpacity
-            style={styles.segAttributionPill}
-            activeOpacity={0.75}
-            onPress={() => onPressSegnalatore && onPressSegnalatore(item)}
-          >
-            <Text style={styles.segAttributionLabel} numberOfLines={1}>
-              📣 {item.segnalatore_name || 'Segnalatore'}
-            </Text>
-            <View style={styles.segAttributionCodeBadge}>
-              <Text style={styles.segAttributionCodeText}>
-                {item.segnalatore_code || '-'}
+          {showSegnalatoreBadge && (
+            <TouchableOpacity
+              style={styles.segAttributionPill}
+              activeOpacity={0.75}
+              onPress={() => onPressSegnalatore && onPressSegnalatore(item)}
+            >
+              <Text style={styles.segAttributionLabel} numberOfLines={1}>
+                📣 {item.segnalatore_name || 'Segnalatore'}
               </Text>
-            </View>
-          </TouchableOpacity>
+              <View style={styles.segAttributionCodeBadge}>
+                <Text style={styles.segAttributionCodeText}>
+                  {item.segnalatore_code || '-'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
-      {/* Sleek Visual Progress Line (25% -> 50% -> 75% -> 100%) */}
+      {/* Sleek Visual Progress Line */}
       <View style={styles.compactBarTrack}>
         <View
           style={[
@@ -142,7 +143,7 @@ function AdminClientProgressRow({ item, idx, onPressSegnalatore }) {
         />
       </View>
 
-      {/* 4-Step Nodes Row */}
+      {/* Simple 4-Step Inline Row */}
       <View style={styles.compactStepsRow}>
         {steps.map((st, sIdx) => (
           <View key={st.pct} style={styles.compactStepCol}>
@@ -215,7 +216,10 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
   const [allClients, setAllClients] = useState([]);
   const [loadingClients, setLoadingClients] = useState(false);
   const [clientSearch, setClientSearch] = useState('');
-  const [clientFilter, setClientFilter] = useState('last20'); // 'last20' | 'all' | '100' | '75' | '50' | '25'
+  const [clientsLayout, setClientsLayout] = useState('grouped'); // 'grouped' (Per Segnalatore) | 'recent' (Ultimi 20)
+  const [stageFilter, setStageFilter] = useState('all'); // 'all' | '100' | '75' | '50' | '25'
+  const [selectedSegCode, setSelectedSegCode] = useState('ALL'); // 'ALL' or specific code like '7V'
+  const [collapsedGroups, setCollapsedGroups] = useState({}); // { '7V': true }
 
   const fetchSegnalatori = useCallback(async (isSilent = false) => {
     try {
@@ -278,9 +282,37 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
     });
   }, [list, search, filterMode]);
 
+  // Unique Segnalatori who have at least 1 client (for quick 1-click Segnalatore filter pills, ordered by Codice)
+  const segnalatoriWithClients = useMemo(() => {
+    const map = new Map();
+    for (const c of allClients) {
+      const code = String(c.segnalatore_code || '-').toUpperCase();
+      if (!map.has(code)) {
+        map.set(code, {
+          code,
+          num: c.segnalatore_num ?? 999999,
+          name: c.segnalatore_name || `Segnalatore ${code}`,
+          count: 0,
+        });
+      }
+      map.get(code).count += 1;
+    }
+    return Array.from(map.values()).sort((a, b) => a.num - b.num);
+  }, [allClients]);
+
+  // Filtered clients respecting Search + Segnalatore filter + Stage filter
   const filteredAllClients = useMemo(() => {
     const q = clientSearch.toLowerCase().trim();
     let rows = allClients;
+    if (selectedSegCode !== 'ALL') {
+      rows = rows.filter(
+        (c) => String(c.segnalatore_code || '').toUpperCase() === selectedSegCode
+      );
+    }
+    if (stageFilter !== 'all') {
+      const targetPct = Number(stageFilter);
+      rows = rows.filter((c) => (c.progress || 25) === targetPct);
+    }
     if (q) {
       rows = rows.filter(
         (c) =>
@@ -290,13 +322,53 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
           String(c.segnalatore_code || '').toLowerCase().includes(q)
       );
     }
-    if (clientFilter === '100') return rows.filter((c) => c.progress === 100);
-    if (clientFilter === '75') return rows.filter((c) => c.progress === 75);
-    if (clientFilter === '50') return rows.filter((c) => c.progress === 50);
-    if (clientFilter === '25') return rows.filter((c) => c.progress === 25);
-    if (clientFilter === 'last20' && !q) return rows.slice(0, 20);
+    if (clientsLayout === 'recent' && !q && selectedSegCode === 'ALL' && stageFilter === 'all') {
+      return rows.slice(0, 20);
+    }
     return rows;
-  }, [allClients, clientSearch, clientFilter]);
+  }, [allClients, clientSearch, selectedSegCode, stageFilter, clientsLayout]);
+
+  // Organized groups: Segnalatore #1 + their clients in order, Segnalatore #2 + their clients in order...
+  const groupedBySegnalatore = useMemo(() => {
+    const map = new Map();
+    for (const c of filteredAllClients) {
+      const code = String(c.segnalatore_code || '-').toUpperCase();
+      if (!map.has(code)) {
+        map.set(code, {
+          code,
+          num: c.segnalatore_num ?? 999999,
+          name: c.segnalatore_name || `Segnalatore ${code}`,
+          clients: [],
+          completedCount: 0,
+        });
+      }
+      const grp = map.get(code);
+      grp.clients.push(c);
+      if ((c.progress || 25) === 100) grp.completedCount += 1;
+    }
+    return Array.from(map.values()).sort((a, b) => a.num - b.num);
+  }, [filteredAllClients]);
+
+  const toggleGroupCollapse = (code) => {
+    setCollapsedGroups((prev) => ({ ...prev, [code]: !prev[code] }));
+  };
+
+  const allCollapsed = useMemo(() => {
+    if (groupedBySegnalatore.length === 0) return false;
+    return groupedBySegnalatore.every((g) => Boolean(collapsedGroups[g.code]));
+  }, [groupedBySegnalatore, collapsedGroups]);
+
+  const handleToggleAllGroups = () => {
+    if (allCollapsed) {
+      setCollapsedGroups({});
+    } else {
+      const next = {};
+      groupedBySegnalatore.forEach((g) => {
+        next[g.code] = true;
+      });
+      setCollapsedGroups(next);
+    }
+  };
 
   const handleOpenRow = (item) => {
     navigation.navigate('SegnalatoreScreen', {
@@ -311,7 +383,7 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
     const match = list.find(
       (s) =>
         String(s.full_code || '').toUpperCase() ===
-          String(clientItem.segnalatore_code || '').toUpperCase() ||
+        String(clientItem.segnalatore_code || '').toUpperCase() ||
         Number(s.codice) === Number(clientItem.segnalatore_num)
     );
     if (match) {
@@ -399,17 +471,17 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
 
       {viewMode === 'clients' ? (
         /* ═══════════════════════════════════════════════════════════════════
-           ADMIN-ONLY UNIFIED VIEW: ALL CLIENTS PROGRESS DIAGRAM + SEGNALATORE
+           ADMIN-ONLY ORGANIZED VIEW: GROUPED BY SEGNALATORE + CLEAN FILTERS
            ═══════════════════════════════════════════════════════════════════ */
         <View style={styles.clientsOverviewOuter}>
           <View style={styles.clientsOverviewCard}>
-            {/* Filter & Search Bar */}
+            {/* Row 1: Search Box + Layout Mode Toggle (Per Segnalatore vs Ultimi 20) */}
             <View style={styles.clientsControlsRow}>
               <View style={styles.clientsSearchBox}>
                 <Text style={{ fontSize: 13, marginRight: 6 }}>🔍</Text>
                 <TextInput
                   style={styles.clientsSearchInput}
-                  placeholder="Cerca cliente, pratica #, segnalatore o codice (es. 9V, Valentina)..."
+                  placeholder="Cerca segnalatore, codice (es. 7V, 9V) o nome cliente..."
                   placeholderTextColor="#94A3B8"
                   value={clientSearch}
                   onChangeText={setClientSearch}
@@ -421,31 +493,68 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                 )}
               </View>
 
+              <View style={styles.layoutToggleGroup}>
+                <TouchableOpacity
+                  style={[
+                    styles.layoutToggleBtn,
+                    clientsLayout === 'grouped' && styles.layoutToggleBtnActive,
+                  ]}
+                  onPress={() => setClientsLayout('grouped')}
+                >
+                  <Text
+                    style={[
+                      styles.layoutToggleText,
+                      clientsLayout === 'grouped' && styles.layoutToggleTextActive,
+                    ]}
+                  >
+                    📁 Per Segnalatore ({groupedBySegnalatore.length})
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.layoutToggleBtn,
+                    clientsLayout === 'recent' && styles.layoutToggleBtnActive,
+                  ]}
+                  onPress={() => setClientsLayout('recent')}
+                >
+                  <Text
+                    style={[
+                      styles.layoutToggleText,
+                      clientsLayout === 'recent' && styles.layoutToggleTextActive,
+                    ]}
+                  >
+                    🕒 Ultimi 20
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Row 2: Simple Stage Filters + Expand/Collapse All */}
+            <View style={styles.subFilterBar}>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.clientsFilterChipsRow}
               >
                 {[
-                  { key: 'last20', label: `Ultimi 20` },
                   { key: 'all', label: `Tutti (${allClients.length})` },
-                  { key: '100', label: `🏆 100% (${allClients.filter((c) => c.progress === 100).length})` },
-                  { key: '75', label: `🟣 75% (${allClients.filter((c) => c.progress === 75).length})` },
-                  { key: '50', label: `🔵 50% (${allClients.filter((c) => c.progress === 50).length})` },
-                  { key: '25', label: `🟢 25% (${allClients.filter((c) => c.progress === 25).length})` },
+                  { key: '100', label: `🏆 100% Consegna (${allClients.filter((c) => c.progress === 100).length})` },
+                  { key: '75', label: `🟣 75% Contratto (${allClients.filter((c) => c.progress === 75).length})` },
+                  { key: '50', label: `🔵 50% Preventivo (${allClients.filter((c) => c.progress === 50).length})` },
+                  { key: '25', label: `🟢 25% BDC (${allClients.filter((c) => c.progress === 25).length})` },
                 ].map((tab) => (
                   <TouchableOpacity
                     key={tab.key}
                     style={[
                       styles.clientFilterChip,
-                      clientFilter === tab.key && styles.clientFilterChipActive,
+                      stageFilter === tab.key && styles.clientFilterChipActive,
                     ]}
-                    onPress={() => setClientFilter(tab.key)}
+                    onPress={() => setStageFilter(tab.key)}
                   >
                     <Text
                       style={[
                         styles.clientFilterChipText,
-                        clientFilter === tab.key && styles.clientFilterChipTextActive,
+                        stageFilter === tab.key && styles.clientFilterChipTextActive,
                       ]}
                     >
                       {tab.label}
@@ -453,26 +562,78 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                   </TouchableOpacity>
                 ))}
               </ScrollView>
+
+              {clientsLayout === 'grouped' && groupedBySegnalatore.length > 1 && (
+                <TouchableOpacity
+                  style={styles.collapseAllBtn}
+                  onPress={handleToggleAllGroups}
+                >
+                  <Text style={styles.collapseAllBtnText}>
+                    {allCollapsed ? '▾ Espandi tutti' : '▴ Riduci tutti'}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
 
-            {/* Legend Row */}
-            <View style={styles.clientsLegendBar}>
-              <Text style={styles.clientsLegendItem}>
-                🟢 <Text style={{ fontWeight: '800' }}>25%</Text> Richiesta BDC
-              </Text>
-              <Text style={styles.clientsLegendItem}>
-                🔵 <Text style={{ fontWeight: '800' }}>50%</Text> Preventivo
-              </Text>
-              <Text style={styles.clientsLegendItem}>
-                🟣 <Text style={{ fontWeight: '800' }}>75%</Text> Contratto
-              </Text>
-              <Text style={styles.clientsLegendItem}>
-                🏆 <Text style={{ fontWeight: '800' }}>100%</Text> Consegna
-              </Text>
-              <Text style={[styles.clientsLegendItem, { color: '#DC002E', fontWeight: '700' }]}>
-                📣 A destra: Nome & Codice Segnalatore
-              </Text>
-            </View>
+            {/* Row 3: Quick Segnalatore Selector Pills (1-Click Filter by Specific Segnalatore) */}
+            {segnalatoriWithClients.length > 1 && (
+              <View style={styles.segQuickFilterWrap}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.segQuickFilterRow}
+                >
+                  <TouchableOpacity
+                    style={[
+                      styles.segPillFilter,
+                      selectedSegCode === 'ALL' && styles.segPillFilterActive,
+                    ]}
+                    onPress={() => setSelectedSegCode('ALL')}
+                  >
+                    <Text
+                      style={[
+                        styles.segPillFilterText,
+                        selectedSegCode === 'ALL' && styles.segPillFilterTextActive,
+                      ]}
+                    >
+                      Tutti i Segnalatori ({segnalatoriWithClients.length})
+                    </Text>
+                  </TouchableOpacity>
+
+                  {segnalatoriWithClients.map((seg) => {
+                    const isSel = selectedSegCode === seg.code;
+                    return (
+                      <TouchableOpacity
+                        key={seg.code}
+                        style={[
+                          styles.segPillFilter,
+                          isSel && styles.segPillFilterActive,
+                        ]}
+                        onPress={() => setSelectedSegCode(isSel ? 'ALL' : seg.code)}
+                      >
+                        <Text
+                          style={[
+                            styles.segPillFilterCode,
+                            isSel && { color: '#FECDD3' },
+                          ]}
+                        >
+                          {seg.code}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.segPillFilterText,
+                            isSel && styles.segPillFilterTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {seg.name} ({seg.count})
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
 
             {loadingClients ? (
               <View style={styles.centerBox}>
@@ -484,14 +645,90 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                   Nessun cliente trovato per i filtri selezionati.
                 </Text>
               </View>
+            ) : clientsLayout === 'grouped' ? (
+              /* ── ORGANIZED GROUPED LIST: SEGNALATORE 1 + CLIENTS, SEGNALATORE 2 + CLIENTS ── */
+              <ScrollView style={styles.clientsListScroll} showsVerticalScrollIndicator={true}>
+                <View style={styles.groupsStack}>
+                  {groupedBySegnalatore.map((group) => {
+                    const isCollapsed = Boolean(collapsedGroups[group.code]);
+                    return (
+                      <View key={group.code} style={styles.segGroupCard}>
+                        {/* Clean Segnalatore Group Header */}
+                        <TouchableOpacity
+                          style={styles.segGroupHeader}
+                          activeOpacity={0.8}
+                          onPress={() => toggleGroupCollapse(group.code)}
+                        >
+                          <View style={styles.segGroupHeaderLeft}>
+                            <View style={styles.segGroupCodeBadge}>
+                              <Text style={styles.segGroupCodeText}>{group.code}</Text>
+                            </View>
+                            <Text style={styles.segGroupName} numberOfLines={1}>
+                              {group.name}
+                            </Text>
+                            <View style={styles.segGroupCountPill}>
+                              <Text style={styles.segGroupCountText}>
+                                {group.clients.length}{' '}
+                                {group.clients.length === 1 ? 'Cliente' : 'Clienti'}
+                              </Text>
+                            </View>
+                            {group.completedCount > 0 && (
+                              <View style={styles.segGroupDonePill}>
+                                <Text style={styles.segGroupDoneText}>
+                                  ✓ {group.completedCount}{' '}
+                                  {group.completedCount === 1 ? 'Consegna' : 'Consegne'}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+
+                          <View style={styles.segGroupHeaderRight}>
+                            <TouchableOpacity
+                              style={styles.segGroupQrBtn}
+                              onPress={() =>
+                                handleOpenSegnalatoreFromClient({
+                                  segnalatore_code: group.code,
+                                  segnalatore_num: group.num,
+                                })
+                              }
+                            >
+                              <Text style={styles.segGroupQrBtnText}>QR →</Text>
+                            </TouchableOpacity>
+                            <Text style={styles.segGroupChevron}>
+                              {isCollapsed ? '▸' : '▾'}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+
+                        {/* Ordered Client Progress Rows belonging to this Segnalatore */}
+                        {!isCollapsed && (
+                          <View style={styles.segGroupClientsBody}>
+                            {group.clients.map((item, idx) => (
+                              <AdminClientProgressRow
+                                key={item.id}
+                                item={item}
+                                idx={idx}
+                                showSegnalatoreBadge={false}
+                                onPressSegnalatore={handleOpenSegnalatoreFromClient}
+                              />
+                            ))}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              </ScrollView>
             ) : (
-              <ScrollView style={styles.clientsListScroll}>
+              /* ── CHRONOLOGICAL RECENT LIST (Ultimi 20) WITH SEGNALATORE BADGE ON EACH ROW ── */
+              <ScrollView style={styles.clientsListScroll} showsVerticalScrollIndicator={true}>
                 <View style={styles.compactListContainer}>
                   {filteredAllClients.map((item, idx) => (
                     <AdminClientProgressRow
                       key={item.id}
                       item={item}
                       idx={idx}
+                      showSegnalatoreBadge={true}
                       onPressSegnalatore={handleOpenSegnalatoreFromClient}
                     />
                   ))}
@@ -503,234 +740,234 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
       ) : (
         <>
           {/* ── Search Bar & Filter Tabs Row ── */}
-      <View style={styles.toolbarSection}>
-        <View style={[styles.toolbarInner, isCompact && { flexDirection: 'column', alignItems: 'stretch' }]}>
-          <View style={styles.searchWrapper}>
-            <Text style={styles.searchIcon}>🔍</Text>
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Cerca per Codice (es. 20C), Cognome Nome, Email o Telefono..."
-              placeholderTextColor="#64748B"
-              value={search}
-              onChangeText={setSearch}
-            />
-            {search.length > 0 && (
-              <TouchableOpacity onPress={() => setSearch('')} style={styles.clearSearchBtn}>
-                <Text style={styles.clearSearchText}>✕</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={styles.filterTabsGroup}>
-            <TouchableOpacity
-              style={[styles.filterTab, filterMode === 'all' && styles.filterTabActive]}
-              onPress={() => setFilterMode('all')}
-            >
-              <Text style={[styles.filterTabText, filterMode === 'all' && styles.filterTabTextActive]}>
-                Tutti ({list.length})
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.filterTab, filterMode === 'active' && styles.filterTabActive]}
-              onPress={() => setFilterMode('active')}
-            >
-              <Text style={[styles.filterTabText, filterMode === 'active' && styles.filterTabTextActive]}>
-                ✓ Attivi ({activeCount})
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.filterTab, filterMode === 'logged' && styles.filterTabActive]}
-              onPress={() => setFilterMode('logged')}
-            >
-              <Text style={[styles.filterTabText, filterMode === 'logged' && styles.filterTabTextActive]}>
-                📱 Entrati in App ({loggedCount})
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-
-      {/* ── Main Excel-Style Data Table ── */}
-      <View style={styles.tableWrapperOuter}>
-        <View style={styles.tableContainer}>
-          {/* Sticky Table Header Row */}
-          <ScrollView
-            horizontal={isCompact}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ flexGrow: 1 }}
-          >
-            <View style={{ flex: 1, minWidth: isCompact ? 920 : '100%' }}>
-              <View style={styles.tableHeaderRow}>
-                <Text style={[styles.thText, styles.colCode]}>CODICE</Text>
-                <Text style={[styles.thText, styles.colName]}>COGNOME E NOME</Text>
-                <Text style={[styles.thText, styles.colTipo]}>TIPO</Text>
-                <Text style={[styles.thText, styles.colTariffa]}>TARIFFA</Text>
-                <Text style={[styles.thText, styles.colStatus]}>STATO</Text>
-                <Text style={[styles.thText, styles.colDate]}>ATTIVAZIONE</Text>
-                <Text style={[styles.thText, styles.colPhone]}>TELEFONO</Text>
-                <Text style={[styles.thText, styles.colEmail]}>E-MAIL</Text>
-                <Text style={[styles.thText, styles.colLogin]}>ACCESSO APP</Text>
-                <Text style={[styles.thText, styles.colAction]}>AZIONE</Text>
+          <View style={styles.toolbarSection}>
+            <View style={[styles.toolbarInner, isCompact && { flexDirection: 'column', alignItems: 'stretch' }]}>
+              <View style={styles.searchWrapper}>
+                <Text style={styles.searchIcon}>🔍</Text>
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Cerca per Codice (es. 20C), Cognome Nome, Email o Telefono..."
+                  placeholderTextColor="#64748B"
+                  value={search}
+                  onChangeText={setSearch}
+                />
+                {search.length > 0 && (
+                  <TouchableOpacity onPress={() => setSearch('')} style={styles.clearSearchBtn}>
+                    <Text style={styles.clearSearchText}>✕</Text>
+                  </TouchableOpacity>
+                )}
               </View>
 
-              {loading ? (
-                <View style={styles.centerBox}>
-                  <ActivityIndicator size="large" color="#38BDF8" />
-                </View>
-              ) : filteredList.length === 0 ? (
-                <View style={styles.centerBox}>
-                  <Text style={styles.emptyText}>Nessun segnalatore trovato per i filtri selezionati.</Text>
-                </View>
-              ) : (
-                <ScrollView
-                  style={styles.tableBodyScroll}
-                  refreshControl={
-                    <RefreshControl
-                      refreshing={refreshing}
-                      onRefresh={() => {
-                        setRefreshing(true);
-                        fetchSegnalatori(false);
-                      }}
-                      tintColor="#38BDF8"
-                    />
-                  }
+              <View style={styles.filterTabsGroup}>
+                <TouchableOpacity
+                  style={[styles.filterTab, filterMode === 'all' && styles.filterTabActive]}
+                  onPress={() => setFilterMode('all')}
                 >
-                  {filteredList.map((item, idx) => {
-                    const isEven = idx % 2 === 0;
-                    const hasLoggedIn = Boolean(item.last_login_at);
-                    const loginDateStr = hasLoggedIn
-                      ? new Date(item.last_login_at).toLocaleDateString('it-IT', {
-                          day: '2-digit',
-                          month: '2-digit',
-                          year: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : null;
+                  <Text style={[styles.filterTabText, filterMode === 'all' && styles.filterTabTextActive]}>
+                    Tutti ({list.length})
+                  </Text>
+                </TouchableOpacity>
 
-                    return (
-                      <TouchableOpacity
-                        key={String(item.codice)}
-                        style={[
-                          styles.tableRow,
-                          isEven ? styles.tableRowEven : styles.tableRowOdd,
-                        ]}
-                        activeOpacity={0.75}
-                        onPress={() => handleOpenRow(item)}
-                      >
-                        {/* 1. CODICE */}
-                        <View style={[styles.tdCell, styles.colCode]}>
-                          <View style={styles.codeChip}>
-                            <Text style={styles.codeChipText}>{item.full_code}</Text>
-                          </View>
-                        </View>
+                <TouchableOpacity
+                  style={[styles.filterTab, filterMode === 'active' && styles.filterTabActive]}
+                  onPress={() => setFilterMode('active')}
+                >
+                  <Text style={[styles.filterTabText, filterMode === 'active' && styles.filterTabTextActive]}>
+                    ✓ Attivi ({activeCount})
+                  </Text>
+                </TouchableOpacity>
 
-                        {/* 2. COGNOME E NOME */}
-                        <View style={[styles.tdCell, styles.colName]}>
-                          <Text style={styles.cellNameText} numberOfLines={1}>
-                            {item.cognome_nome}
-                          </Text>
-                        </View>
-
-                        {/* 3. TIPO */}
-                        <View style={[styles.tdCell, styles.colTipo]}>
-                          <View style={styles.tipoBadge}>
-                            <Text style={styles.tipoBadgeText}>{item.tipo || '-'}</Text>
-                          </View>
-                        </View>
-
-                        {/* 4. TARIFFA */}
-                        <View style={[styles.tdCell, styles.colTariffa]}>
-                          <Text
-                            style={[
-                              styles.cellMoneyText,
-                              Number(item.tariffa_provv) > 0 && { color: '#FBBF24' },
-                            ]}
-                          >
-                            € {Number(item.tariffa_provv || 0)}
-                          </Text>
-                        </View>
-
-                        {/* 5. STATO (Attivo) */}
-                        <View style={[styles.tdCell, styles.colStatus]}>
-                          <View
-                            style={[
-                              styles.statusDotBadge,
-                              item.attivo ? styles.statusActiveBg : styles.statusInactiveBg,
-                            ]}
-                          >
-                            <View
-                              style={[
-                                styles.statusDot,
-                                { backgroundColor: item.attivo ? '#10B981' : '#64748B' },
-                              ]}
-                            />
-                            <Text
-                              style={[
-                                styles.statusBadgeLabel,
-                                { color: item.attivo ? '#34D399' : '#94A3B8' },
-                              ]}
-                            >
-                              {item.attivo ? 'Attivo' : 'Inattivo'}
-                            </Text>
-                          </View>
-                        </View>
-
-                        {/* 6. DATA ATTIVAZIONE */}
-                        <View style={[styles.tdCell, styles.colDate]}>
-                          <Text style={styles.cellNormalText}>
-                            {item.data_attivazione || '—'}
-                          </Text>
-                        </View>
-
-                        {/* 7. TELEFONO */}
-                        <View style={[styles.tdCell, styles.colPhone]}>
-                          <Text style={styles.cellNormalText} numberOfLines={1}>
-                            {item.telefono || '—'}
-                          </Text>
-                        </View>
-
-                        {/* 8. E-MAIL */}
-                        <View style={[styles.tdCell, styles.colEmail]}>
-                          <Text
-                            style={[
-                              styles.cellEmailText,
-                              !item.email && { color: '#475569', fontStyle: 'italic' },
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {item.email || '—'}
-                          </Text>
-                        </View>
-
-                        {/* 9. ACCESSO APP */}
-                        <View style={[styles.tdCell, styles.colLogin]}>
-                          {hasLoggedIn ? (
-                            <View style={styles.onlineBadge}>
-                              <Text style={styles.onlineBadgeText}>● {loginDateStr}</Text>
-                            </View>
-                          ) : (
-                            <Text style={styles.neverLoggedText}>Mai entrato</Text>
-                          )}
-                        </View>
-
-                        {/* 10. AZIONE (QR Code) */}
-                        <View style={[styles.tdCell, styles.colAction]}>
-                          <View style={styles.actionQrBtn}>
-                            <Text style={styles.actionQrBtnText}>QR Code →</Text>
-                          </View>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              )}
+                <TouchableOpacity
+                  style={[styles.filterTab, filterMode === 'logged' && styles.filterTabActive]}
+                  onPress={() => setFilterMode('logged')}
+                >
+                  <Text style={[styles.filterTabText, filterMode === 'logged' && styles.filterTabTextActive]}>
+                    📱 Entrati in App ({loggedCount})
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
-          </ScrollView>
-        </View>
-      </View>
+          </View>
+
+          {/* ── Main Excel-Style Data Table ── */}
+          <View style={styles.tableWrapperOuter}>
+            <View style={styles.tableContainer}>
+              {/* Sticky Table Header Row */}
+              <ScrollView
+                horizontal={isCompact}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ flexGrow: 1 }}
+              >
+                <View style={{ flex: 1, minWidth: isCompact ? 920 : '100%' }}>
+                  <View style={styles.tableHeaderRow}>
+                    <Text style={[styles.thText, styles.colCode]}>CODICE</Text>
+                    <Text style={[styles.thText, styles.colName]}>COGNOME E NOME</Text>
+                    <Text style={[styles.thText, styles.colTipo]}>TIPO</Text>
+                    <Text style={[styles.thText, styles.colTariffa]}>TARIFFA</Text>
+                    <Text style={[styles.thText, styles.colStatus]}>STATO</Text>
+                    <Text style={[styles.thText, styles.colDate]}>ATTIVAZIONE</Text>
+                    <Text style={[styles.thText, styles.colPhone]}>TELEFONO</Text>
+                    <Text style={[styles.thText, styles.colEmail]}>E-MAIL</Text>
+                    <Text style={[styles.thText, styles.colLogin]}>ACCESSO APP</Text>
+                    <Text style={[styles.thText, styles.colAction]}>AZIONE</Text>
+                  </View>
+
+                  {loading ? (
+                    <View style={styles.centerBox}>
+                      <ActivityIndicator size="large" color="#38BDF8" />
+                    </View>
+                  ) : filteredList.length === 0 ? (
+                    <View style={styles.centerBox}>
+                      <Text style={styles.emptyText}>Nessun segnalatore trovato per i filtri selezionati.</Text>
+                    </View>
+                  ) : (
+                    <ScrollView
+                      style={styles.tableBodyScroll}
+                      refreshControl={
+                        <RefreshControl
+                          refreshing={refreshing}
+                          onRefresh={() => {
+                            setRefreshing(true);
+                            fetchSegnalatori(false);
+                          }}
+                          tintColor="#38BDF8"
+                        />
+                      }
+                    >
+                      {filteredList.map((item, idx) => {
+                        const isEven = idx % 2 === 0;
+                        const hasLoggedIn = Boolean(item.last_login_at);
+                        const loginDateStr = hasLoggedIn
+                          ? new Date(item.last_login_at).toLocaleDateString('it-IT', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                          : null;
+
+                        return (
+                          <TouchableOpacity
+                            key={String(item.codice)}
+                            style={[
+                              styles.tableRow,
+                              isEven ? styles.tableRowEven : styles.tableRowOdd,
+                            ]}
+                            activeOpacity={0.75}
+                            onPress={() => handleOpenRow(item)}
+                          >
+                            {/* 1. CODICE */}
+                            <View style={[styles.tdCell, styles.colCode]}>
+                              <View style={styles.codeChip}>
+                                <Text style={styles.codeChipText}>{item.full_code}</Text>
+                              </View>
+                            </View>
+
+                            {/* 2. COGNOME E NOME */}
+                            <View style={[styles.tdCell, styles.colName]}>
+                              <Text style={styles.cellNameText} numberOfLines={1}>
+                                {item.cognome_nome}
+                              </Text>
+                            </View>
+
+                            {/* 3. TIPO */}
+                            <View style={[styles.tdCell, styles.colTipo]}>
+                              <View style={styles.tipoBadge}>
+                                <Text style={styles.tipoBadgeText}>{item.tipo || '-'}</Text>
+                              </View>
+                            </View>
+
+                            {/* 4. TARIFFA */}
+                            <View style={[styles.tdCell, styles.colTariffa]}>
+                              <Text
+                                style={[
+                                  styles.cellMoneyText,
+                                  Number(item.tariffa_provv) > 0 && { color: '#FBBF24' },
+                                ]}
+                              >
+                                € {Number(item.tariffa_provv || 0)}
+                              </Text>
+                            </View>
+
+                            {/* 5. STATO (Attivo) */}
+                            <View style={[styles.tdCell, styles.colStatus]}>
+                              <View
+                                style={[
+                                  styles.statusDotBadge,
+                                  item.attivo ? styles.statusActiveBg : styles.statusInactiveBg,
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    styles.statusDot,
+                                    { backgroundColor: item.attivo ? '#10B981' : '#64748B' },
+                                  ]}
+                                />
+                                <Text
+                                  style={[
+                                    styles.statusBadgeLabel,
+                                    { color: item.attivo ? '#34D399' : '#94A3B8' },
+                                  ]}
+                                >
+                                  {item.attivo ? 'Attivo' : 'Inattivo'}
+                                </Text>
+                              </View>
+                            </View>
+
+                            {/* 6. DATA ATTIVAZIONE */}
+                            <View style={[styles.tdCell, styles.colDate]}>
+                              <Text style={styles.cellNormalText}>
+                                {item.data_attivazione || '—'}
+                              </Text>
+                            </View>
+
+                            {/* 7. TELEFONO */}
+                            <View style={[styles.tdCell, styles.colPhone]}>
+                              <Text style={styles.cellNormalText} numberOfLines={1}>
+                                {item.telefono || '—'}
+                              </Text>
+                            </View>
+
+                            {/* 8. E-MAIL */}
+                            <View style={[styles.tdCell, styles.colEmail]}>
+                              <Text
+                                style={[
+                                  styles.cellEmailText,
+                                  !item.email && { color: '#475569', fontStyle: 'italic' },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {item.email || '—'}
+                              </Text>
+                            </View>
+
+                            {/* 9. ACCESSO APP */}
+                            <View style={[styles.tdCell, styles.colLogin]}>
+                              {hasLoggedIn ? (
+                                <View style={styles.onlineBadge}>
+                                  <Text style={styles.onlineBadgeText}>● {loginDateStr}</Text>
+                                </View>
+                              ) : (
+                                <Text style={styles.neverLoggedText}>Mai entrato</Text>
+                              )}
+                            </View>
+
+                            {/* 10. AZIONE (QR Code) */}
+                            <View style={[styles.tdCell, styles.colAction]}>
+                              <View style={styles.actionQrBtn}>
+                                <Text style={styles.actionQrBtnText}>QR Code →</Text>
+                              </View>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  )}
+                </View>
+              </ScrollView>
+            </View>
+          </View>
         </>
       )}
     </SafeAreaView>
@@ -1331,5 +1568,192 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     marginLeft: 23,
     marginTop: 1,
+  },
+
+  // ── Clean Grouped-By-Segnalatore Styles ──
+  layoutToggleGroup: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 9,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 3,
+  },
+  layoutToggleBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 7,
+  },
+  layoutToggleBtnActive: {
+    backgroundColor: '#0F172A',
+  },
+  layoutToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  layoutToggleTextActive: {
+    color: '#FFFFFF',
+  },
+  subFilterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
+  collapseAllBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 7,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  collapseAllBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  segQuickFilterWrap: {
+    marginBottom: 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  segQuickFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  segPillFilter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  segPillFilterActive: {
+    backgroundColor: '#DC002E',
+    borderColor: '#DC002E',
+  },
+  segPillFilterCode: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#DC002E',
+  },
+  segPillFilterText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#334155',
+    maxWidth: 180,
+  },
+  segPillFilterTextActive: {
+    color: '#FFFFFF',
+  },
+  groupsStack: {
+    gap: 14,
+    paddingBottom: 16,
+  },
+  segGroupCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    overflow: 'hidden',
+  },
+  segGroupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderLeftWidth: 4,
+    borderLeftColor: '#DC002E',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  segGroupHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    flex: 1,
+  },
+  segGroupCodeBadge: {
+    backgroundColor: '#DC002E',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  segGroupCodeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  segGroupName: {
+    color: '#0F172A',
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  segGroupCountPill: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  segGroupCountText: {
+    color: '#334155',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  segGroupDonePill: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  segGroupDoneText: {
+    color: '#15803D',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  segGroupHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  segGroupQrBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  segGroupQrBtnText: {
+    color: '#1E40AF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  segGroupChevron: {
+    color: '#64748B',
+    fontSize: 15,
+    fontWeight: '900',
+    width: 16,
+    textAlign: 'center',
+  },
+  segGroupClientsBody: {
+    backgroundColor: '#FFFFFF',
   },
 });
