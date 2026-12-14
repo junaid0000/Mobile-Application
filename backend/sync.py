@@ -1567,6 +1567,60 @@ def push_tracking_segnalatori_to_server(items):
         active_idx = [int(i["indice"]) for i in items if i.get("indice") is not None]
         if active_idx:
             sb_cur.execute("DELETE FROM tracking_segnalatori_access WHERE indice NOT IN %s", (tuple(active_idx),))
+
+        # Auto-remove temporary yellow QR rows from segnalatori_clienti_history once BDC enters that client in Access TrackingSegnalatori
+        try:
+            import re as _re
+            def _norm_keys(name_str):
+                s = _re.sub(r"[^a-z0-9\s]", " ", str(name_str or "").lower()).strip()
+                tokens = [t for t in s.split() if t]
+                compact = "".join(tokens)
+                sorted_words = " ".join(sorted(tokens))
+                sorted_compact = "".join(sorted(tokens))
+                return compact, sorted_words, sorted_compact
+
+            access_by_seg = {}
+            for it in items:
+                s_num = int(it["segnalatore"])
+                c_name = str(it.get("cliente") or "").strip()
+                if not c_name:
+                    continue
+                compact, s_words, s_compact = _norm_keys(c_name)
+                if not compact:
+                    continue
+                access_by_seg.setdefault(s_num, []).append((compact, s_words, s_compact))
+
+            sb_cur.execute("SELECT id, segnalatore_code, client_name FROM segnalatori_clienti_history")
+            qr_rows = sb_cur.fetchall()
+            to_delete_ids = []
+            for q_id, q_code, q_name in qr_rows:
+                m_num = _re.search(r"\d+", str(q_code or ""))
+                if not m_num:
+                    continue
+                q_seg_num = int(m_num.group(0))
+                candidates = access_by_seg.get(q_seg_num, [])
+                if not candidates:
+                    continue
+                qc, qw, qsc = _norm_keys(q_name)
+                if not qc:
+                    continue
+                matched = False
+                for ac, aw, asc in candidates:
+                    if qc == ac or qw == aw or qsc == asc:
+                        matched = True
+                        break
+                    if len(qc) >= 4 and len(ac) >= 4 and (qc in ac or ac in qc):
+                        matched = True
+                        break
+                if matched:
+                    to_delete_ids.append(q_id)
+
+            if to_delete_ids:
+                sb_cur.execute("DELETE FROM segnalatori_clienti_history WHERE id IN %s", (tuple(to_delete_ids),))
+                print(f"[TrackingSegnalatori Auto-Cleanup] Permanently removed {len(to_delete_ids)} matched QR lead(s) now entered in Access!", flush=True)
+        except Exception as cleanup_err:
+            print(f"[TrackingSegnalatori Cleanup Notice] {cleanup_err}", flush=True)
+
         sb_conn.commit()
         sb_cur.close()
         sb_conn.close()

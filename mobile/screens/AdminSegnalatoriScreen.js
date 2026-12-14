@@ -548,7 +548,7 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                 contentContainerStyle={styles.clientsFilterChipsRow}
               >
                 {[
-                  { key: 'all', label: `Tutti (${allClients.length})` },
+                  { key: 'all', label: `Tutti i Clienti (${allClients.length})` },
                   { key: '100', label: `🏆 100% Consegna (${allClients.filter((c) => c.progress === 100).length})` },
                   { key: '75', label: `🟣 75% Contratto (${allClients.filter((c) => c.progress === 75).length})` },
                   { key: '50', label: `🔵 50% Preventivo (${allClients.filter((c) => c.progress === 50).length})` },
@@ -621,7 +621,7 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                         selectedSegCode === 'ALL' && styles.segPillFilterTextActive,
                       ]}
                     >
-                      Tutti ({segnalatoriWithClients.length})
+                      Tutti i Segnalatori ({segnalatoriWithClients.length})
                     </Text>
                   </TouchableOpacity>
 
@@ -1013,6 +1013,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0B0F19',
+    width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden',
   },
   topHeader: {
     flexDirection: 'row',
@@ -1364,11 +1367,17 @@ const styles = StyleSheet.create({
   },
   clientsOverviewOuter: {
     flex: 1,
+    width: '100%',
+    maxWidth: '100%',
     paddingHorizontal: 16,
     paddingVertical: 14,
+    overflow: 'hidden',
   },
   clientsOverviewCard: {
     flex: 1,
+    width: '100%',
+    maxWidth: '100%',
+    minWidth: 0,
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 16,
@@ -1663,6 +1672,10 @@ const styles = StyleSheet.create({
   segQuickFilterWrap: {
     flexDirection: 'row',
     alignItems: 'center',
+    width: '100%',
+    maxWidth: '100%',
+    minWidth: 0,
+    overflow: 'hidden',
     gap: 6,
     marginBottom: 10,
     paddingBottom: 8,
