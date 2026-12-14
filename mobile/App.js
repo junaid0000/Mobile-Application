@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, View, Text, Platform } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -25,6 +25,60 @@ import MainTabNavigator from './navigation/MainTabNavigator';
 import * as Updates from 'expo-updates';
 
 const Stack = createNativeStackNavigator();
+const navigationRef = createNavigationContainerRef();
+const PUBLIC_WEB_ROUTES = new Set(['Login', 'Signup', 'QrPreventivo']);
+
+function clearWebSession() {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      window.sessionStorage.removeItem('rossomandi_active_session');
+      window.sessionStorage.removeItem('rossomandi_active_user');
+    } catch (e) {}
+  }
+}
+
+function forceLoginScreen() {
+  clearWebSession();
+  if (navigationRef.isReady()) {
+    const current = navigationRef.getCurrentRoute();
+    if (current?.name !== 'Login') {
+      navigationRef.reset({ index: 0, routes: [{ name: 'Login' }] });
+    }
+  }
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.history) {
+    try {
+      if (window.location.pathname !== '/' || window.location.search) {
+        window.history.replaceState(null, '', '/');
+      }
+    } catch (e) {}
+  }
+}
+
+function enforceWebAuthGuard() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || !navigationRef.isReady()) {
+    return;
+  }
+  const current = navigationRef.getCurrentRoute();
+  const routeName = current?.name;
+  if (!routeName) return;
+
+  // Whenever user returns to Login screen, clear active session so browser Forward can NEVER re-enter
+  if (routeName === 'Login') {
+    clearWebSession();
+    return;
+  }
+
+  // Public screens (Signup, QR Preventivo) do not require login
+  if (PUBLIC_WEB_ROUTES.has(routeName)) {
+    return;
+  }
+
+  // Every other screen is protected: require active sessionStorage token
+  const activeSession = window.sessionStorage?.getItem('rossomandi_active_session');
+  if (!activeSession) {
+    forceLoginScreen();
+  }
+}
 
 const linking = {
   prefixes: [
@@ -72,9 +126,64 @@ export default function App() {
     checkForUpdates();
   }, []);
 
+  React.useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+
+    // If user left the application (e.g., pressed Back to outside website/New Tab)
+    // and then pressed Forward/Back to come back in, force fresh re-login!
+    const handlePageShow = (event) => {
+      try {
+        const navEntries = window.performance?.getEntriesByType?.('navigation');
+        const navType = navEntries && navEntries[0] ? navEntries[0].type : '';
+        const isPublicPath =
+          window.location.pathname === '/' ||
+          window.location.pathname.startsWith('/signup') ||
+          window.location.pathname.startsWith('/preventivo-qr');
+
+        if ((event?.persisted || navType === 'back_forward') && !isPublicPath) {
+          forceLoginScreen();
+          return;
+        }
+      } catch (e) {}
+      enforceWebAuthGuard();
+    };
+
+    const handlePopState = () => {
+      // Small delay so React Navigation finishes updating route state before guard checks it
+      setTimeout(() => {
+        enforceWebAuthGuard();
+      }, 30);
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, []);
+
   return (
     <SafeAreaProvider>
-      <NavigationContainer linking={linking}>
+      <NavigationContainer
+        ref={navigationRef}
+        linking={linking}
+        onReady={() => {
+          if (Platform.OS === 'web' && typeof window !== 'undefined') {
+            try {
+              const navEntries = window.performance?.getEntriesByType?.('navigation');
+              const navType = navEntries && navEntries[0] ? navEntries[0].type : '';
+              const current = navigationRef.getCurrentRoute();
+              if (navType === 'back_forward' && current?.name && !PUBLIC_WEB_ROUTES.has(current.name)) {
+                forceLoginScreen();
+                return;
+              }
+            } catch (e) {}
+          }
+          enforceWebAuthGuard();
+        }}
+        onStateChange={enforceWebAuthGuard}
+      >
         <Stack.Navigator
           initialRouteName="Login"
           screenOptions={{

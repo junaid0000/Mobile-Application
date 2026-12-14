@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { BASE_URL } from '../config/apiConfig';
+import { safeGoBack } from '../utils/safeNav';
 
 // Compact, Sleek, Responsive Row-Style Progress Diagram Card
 function CompactClientDiagramRow({ item, idx, isPhone = false }) {
@@ -304,7 +305,7 @@ export default function SegnalatoreScreen({ navigation, route }) {
 
   const handleLogout = async () => {
     if (isAdminPreview) {
-      navigation.goBack();
+      safeGoBack(navigation, route.params, 'AdminSegnalatori');
       return;
     }
     try {

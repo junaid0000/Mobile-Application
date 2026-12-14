@@ -21,6 +21,7 @@ import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { BASE_URL } from '../config/apiConfig';
+import { safeGoBack } from '../utils/safeNav';
 
 try {
   Notifications.setNotificationHandler({
@@ -837,14 +838,12 @@ export default function AppointmentsScreen({ navigation, route }) {
       {/* ── Top Nav Bar ─────────────────────────────────────────── */}
       <View style={s.topBar}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          {navigation?.canGoBack() && (
-            <TouchableOpacity
-              onPress={() => navigation.goBack()}
-              style={{ marginRight: 12, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 8 }}
-            >
-              <Text style={{ color: '#FFF', fontSize: 16, fontWeight: 'bold' }}>◀</Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            onPress={() => safeGoBack(navigation, route?.params)}
+            style={{ marginRight: 12, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 8 }}
+          >
+            <Text style={{ color: '#FFF', fontSize: 16, fontWeight: 'bold' }}>◀</Text>
+          </TouchableOpacity>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Image
               source={require('../assets/images/logo.png')}

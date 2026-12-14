@@ -17,6 +17,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BASE_URL } from '../config/apiConfig';
+import { safeGoBack } from '../utils/safeNav';
 
 // ─── Professional Dark Design Palette ────────────────────────────────────────
 const T = {
@@ -220,14 +221,12 @@ export default function StockUsatoScreen({ navigation, route }) {
       {/* Top Navigation Header */}
       <View style={s.topBar}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          {navigation?.canGoBack() && (
-            <TouchableOpacity
-              onPress={() => navigation.goBack()}
-              style={s.backBtn}
-            >
-              <Text style={s.backBtnText}>◀ Indietro</Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            onPress={() => safeGoBack(navigation, route?.params)}
+            style={s.backBtn}
+          >
+            <Text style={s.backBtnText}>◀ Indietro</Text>
+          </TouchableOpacity>
           <View>
             <Text style={s.topBarTitle}>Stock Usato</Text>
             <Text style={s.topBarSub}>Catalogo Veicoli Rossomandi</Text>

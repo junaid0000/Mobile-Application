@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import axios from 'axios';
 import { BASE_URL } from '../config/apiConfig';
+import { safeGoBack } from '../utils/safeNav';
 
 // Clean, Compact, Responsive Progress-Line Row for Admin Unified All-Clients View
 function AdminClientProgressRow({ item, idx, isPhone = false, showSegnalatoreBadge = false, onPressSegnalatore }) {
@@ -415,7 +416,7 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
               if (viewMode === 'clients') {
                 setViewMode('segnalatori');
               } else {
-                navigation.goBack();
+                safeGoBack(navigation, route.params, 'AdminDashboard');
               }
             }}
           >

@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import axios from 'axios';
 import { BASE_URL } from '../config/apiConfig';
+import { safeGoBack } from '../utils/safeNav';
 
 export default function CommercianteScreen({ navigation, route }) {
   const { user, token } = route.params || {};
@@ -328,7 +329,7 @@ export default function CommercianteScreen({ navigation, route }) {
         <View style={styles.headerLeft}>
           <TouchableOpacity
             style={styles.backBtn}
-            onPress={() => navigation.goBack()}
+            onPress={() => safeGoBack(navigation, route.params)}
             activeOpacity={0.75}
           >
             <Text style={styles.backBtnText}>← Indietro</Text>

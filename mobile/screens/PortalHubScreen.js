@@ -11,6 +11,7 @@ import {
   Platform,
   ScrollView,
 } from "react-native";
+import { safeGoBack } from "../utils/safeNav";
 
 function AnimatedOrb({ color, size, top, left, delay }) {
   const anim = useRef(new Animated.Value(0)).current;
@@ -141,7 +142,7 @@ export default function PortalHubScreen({ navigation, route }) {
 
       {/* Top Header Bar */}
       <View style={styles.topBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => safeGoBack(navigation, route?.params)} activeOpacity={0.8}>
           <Text style={styles.backIcon}>{"\u2039"}</Text>
           <Text style={styles.backText}>Dashboard</Text>
         </TouchableOpacity>

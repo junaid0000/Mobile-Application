@@ -20,6 +20,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BASE_URL } from '../config/apiConfig';
+import { safeGoBack } from '../utils/safeNav';
 
 const API_URL = `${BASE_URL}/api`;
 
@@ -333,14 +334,12 @@ export default function OfficeChatScreen({ navigation, route }) {
       {/* Top Bar */}
       <View style={styles.topBar}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          {navigation?.canGoBack() && (
-            <TouchableOpacity
-              onPress={() => navigation.goBack()}
-              style={styles.backBtn}
-            >
-              <Text style={styles.backBtnText}>◀</Text>
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            onPress={() => safeGoBack(navigation, route?.params)}
+            style={styles.backBtn}
+          >
+            <Text style={styles.backBtnText}>◀</Text>
+          </TouchableOpacity>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Image
               source={require('../assets/images/logo.png')}
