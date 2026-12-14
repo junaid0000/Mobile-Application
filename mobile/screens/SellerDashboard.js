@@ -175,7 +175,10 @@ export default function SellerDashboard({ navigation, route }) {
       </View>
 
       {/* ── Centered Main Content ─────────────────────────────────────── */}
-      <View style={styles.mainContent}>
+      <ScrollView
+        contentContainerStyle={styles.mainContent}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.bannerContainer}>
           <Image 
             source={require('../assets/images/banner.png')}
@@ -266,7 +269,7 @@ export default function SellerDashboard({ navigation, route }) {
           )}
         </View>
         </View>
-      </View>
+      </ScrollView>
 
       {/* ── Footer pinned at bottom ──────────────────────────────────── */}
       <View style={styles.footerContainer}>
@@ -567,7 +570,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 2 }],
   },
   mainContent: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'space-between',
     paddingHorizontal: 24,
     paddingBottom: 30,

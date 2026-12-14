@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { BASE_URL } from '../config/apiConfig';
 
 // ─── Professional Dark Design Palette ────────────────────────────────────────
@@ -215,7 +216,7 @@ export default function StockUsatoScreen({ navigation, route }) {
   );
 
   return (
-    <View style={s.container}>
+    <SafeAreaView style={s.container} edges={['top', 'bottom']}>
       {/* Top Navigation Header */}
       <View style={s.topBar}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -255,7 +256,7 @@ export default function StockUsatoScreen({ navigation, route }) {
           ) : null}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipScroll}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={Platform.OS === 'web'} style={s.chipScroll}>
           <TouchableOpacity
             style={[s.chip, filterMode === 'ALL' && s.chipActive]}
             onPress={() => setFilterMode('ALL')}
@@ -428,7 +429,7 @@ export default function StockUsatoScreen({ navigation, route }) {
                 {!isGuest ? (
                   <View style={s.priceBox}>
                     <Text style={s.priceBoxTitle}>💶 Informazioni Prezzo & Valutazione</Text>
-                    
+
                     <View style={s.priceMainRow}>
                       <Text style={s.priceMainLabel}>Prezzo di Vendita:</Text>
                       <Text style={s.priceMainValue}>{formatEuro(selectedCar.prezzo_vendita)}</Text>
@@ -449,7 +450,7 @@ export default function StockUsatoScreen({ navigation, route }) {
                     ) : null}
                   </View>
                 ) : (
-                  <TouchableOpacity 
+                  <TouchableOpacity
                     style={[s.dismissBtn, { backgroundColor: '#FFC107', marginTop: 16 }]}
                     onPress={() => Linking.openURL('https://www.rossomandi.it')}
                   >
@@ -468,7 +469,7 @@ export default function StockUsatoScreen({ navigation, route }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -479,8 +480,8 @@ const s = StyleSheet.create({
   },
   topBar: {
     backgroundColor: T.surfaceHeader,
-    paddingTop: Platform.OS === 'ios' ? 55 : 25,
-    paddingBottom: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
     borderBottomColor: T.border,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -16,9 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import axios from 'axios';
 import { BASE_URL } from '../config/apiConfig';
 
-// Clean, Simple Progress-Line Row for Admin Unified All-Clients View
-// When showSegnalatoreBadge=false (inside Grouped by Segnalatore card), hides redundant Segnalatore pill for ultra-clean UI
-function AdminClientProgressRow({ item, idx, showSegnalatoreBadge = false, onPressSegnalatore }) {
+// Clean, Compact, Responsive Progress-Line Row for Admin Unified All-Clients View
+function AdminClientProgressRow({ item, idx, isPhone = false, showSegnalatoreBadge = false, onPressSegnalatore }) {
   const progress = item.progress || 25;
   const step1Done = progress >= 25;
   const step2Done = progress >= 50;
@@ -143,10 +142,10 @@ function AdminClientProgressRow({ item, idx, showSegnalatoreBadge = false, onPre
         />
       </View>
 
-      {/* Simple 4-Step Inline Row */}
-      <View style={styles.compactStepsRow}>
+      {/* Simple 4-Step Inline Row (4-col on desktop/tablet, crisp 2x2 grid on phones) */}
+      <View style={[styles.compactStepsRow, isPhone && styles.compactStepsRowPhone]}>
         {steps.map((st, sIdx) => (
-          <View key={st.pct} style={styles.compactStepCol}>
+          <View key={st.pct} style={[styles.compactStepCol, isPhone && styles.compactStepColPhone]}>
             <View style={styles.compactStepHeader}>
               <View
                 style={[
@@ -204,6 +203,18 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
   const { user, token } = route.params || {};
   const { width } = useWindowDimensions();
   const isCompact = width < 860;
+  const isPhone = width < 560;
+
+  const segFilterScrollRef = useRef(null);
+  const segScrollXRef = useRef(0);
+
+  const scrollSegFilters = (delta) => {
+    const nextX = Math.max(0, (segScrollXRef.current || 0) + delta);
+    segScrollXRef.current = nextX;
+    if (segFilterScrollRef.current && segFilterScrollRef.current.scrollTo) {
+      segFilterScrollRef.current.scrollTo({ x: nextX, animated: true });
+    }
+  };
 
   const [viewMode, setViewMode] = useState('segnalatori'); // 'segnalatori' | 'clients'
   const [list, setList] = useState([]);
@@ -473,8 +484,8 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
         /* ═══════════════════════════════════════════════════════════════════
            ADMIN-ONLY ORGANIZED VIEW: GROUPED BY SEGNALATORE + CLEAN FILTERS
            ═══════════════════════════════════════════════════════════════════ */
-        <View style={styles.clientsOverviewOuter}>
-          <View style={styles.clientsOverviewCard}>
+        <View style={[styles.clientsOverviewOuter, isPhone && { paddingHorizontal: 8, paddingVertical: 8 }]}>
+          <View style={[styles.clientsOverviewCard, isPhone && { padding: 10, borderRadius: 10 }]}>
             {/* Row 1: Search Box + Layout Mode Toggle (Per Segnalatore vs Ultimi 20) */}
             <View style={styles.clientsControlsRow}>
               <View style={styles.clientsSearchBox}>
@@ -575,12 +586,26 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
               )}
             </View>
 
-            {/* Row 3: Quick Segnalatore Selector Pills (1-Click Filter by Specific Segnalatore) */}
+            {/* Row 3: Quick Segnalatore Selector Pills with Left/Right Scroll Arrows (works with mouse & touch!) */}
             {segnalatoriWithClients.length > 1 && (
               <View style={styles.segQuickFilterWrap}>
+                <TouchableOpacity
+                  style={styles.segScrollArrowBtn}
+                  onPress={() => scrollSegFilters(-260)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.segScrollArrowText}>◀</Text>
+                </TouchableOpacity>
+
                 <ScrollView
+                  ref={segFilterScrollRef}
                   horizontal
-                  showsHorizontalScrollIndicator={false}
+                  showsHorizontalScrollIndicator={Platform.OS === 'web'}
+                  scrollEventThrottle={16}
+                  onScroll={(e) => {
+                    segScrollXRef.current = e.nativeEvent?.contentOffset?.x || 0;
+                  }}
+                  style={{ flex: 1 }}
                   contentContainerStyle={styles.segQuickFilterRow}
                 >
                   <TouchableOpacity
@@ -596,7 +621,7 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                         selectedSegCode === 'ALL' && styles.segPillFilterTextActive,
                       ]}
                     >
-                      Tutti i Segnalatori ({segnalatoriWithClients.length})
+                      Tutti ({segnalatoriWithClients.length})
                     </Text>
                   </TouchableOpacity>
 
@@ -632,6 +657,14 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                     );
                   })}
                 </ScrollView>
+
+                <TouchableOpacity
+                  style={styles.segScrollArrowBtn}
+                  onPress={() => scrollSegFilters(260)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.segScrollArrowText}>▶</Text>
+                </TouchableOpacity>
               </View>
             )}
 
@@ -708,6 +741,7 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                                 key={item.id}
                                 item={item}
                                 idx={idx}
+                                isPhone={isPhone}
                                 showSegnalatoreBadge={false}
                                 onPressSegnalatore={handleOpenSegnalatoreFromClient}
                               />
@@ -728,6 +762,7 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                       key={item.id}
                       item={item}
                       idx={idx}
+                      isPhone={isPhone}
                       showSegnalatoreBadge={true}
                       onPressSegnalatore={handleOpenSegnalatoreFromClient}
                     />
@@ -1418,8 +1453,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   compactDiagramCard: {
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
   },
@@ -1428,42 +1463,42 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 7,
+    gap: 6,
+    marginBottom: 4,
   },
   compactNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 7,
+    gap: 5,
     flex: 1,
-    minWidth: 180,
+    minWidth: 140,
   },
   compactRowNum: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
     color: '#94A3B8',
   },
   compactClientName: {
-    fontSize: 14,
-    fontWeight: '900',
+    fontSize: 12.5,
+    fontWeight: '800',
     color: '#0F172A',
   },
   compactPraticaBadge: {
     backgroundColor: '#F1F5F9',
     borderWidth: 1,
     borderColor: '#CBD5E1',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
   },
   compactPraticaText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
     color: '#475569',
   },
   compactPhoneText: {
-    fontSize: 11.5,
+    fontSize: 10.5,
     color: '#64748B',
     fontWeight: '600',
   },
@@ -1471,15 +1506,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
   },
   compactPctPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: 999,
   },
   compactPctPillText: {
-    fontSize: 11.5,
+    fontSize: 10.5,
     fontWeight: '800',
   },
   segAttributionPill: {
@@ -1488,36 +1523,36 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF1F2',
     borderWidth: 1,
     borderColor: '#FECDD3',
-    paddingLeft: 9,
-    paddingRight: 4,
-    paddingVertical: 3,
+    paddingLeft: 8,
+    paddingRight: 3,
+    paddingVertical: 2,
     borderRadius: 999,
-    gap: 6,
+    gap: 5,
   },
   segAttributionLabel: {
-    fontSize: 11.5,
+    fontSize: 10.5,
     fontWeight: '800',
     color: '#881337',
-    maxWidth: 190,
+    maxWidth: 170,
   },
   segAttributionCodeBadge: {
     backgroundColor: '#DC002E',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
     borderRadius: 999,
   },
   segAttributionCodeText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.4,
   },
   compactBarTrack: {
-    height: 6,
+    height: 4,
     backgroundColor: '#E2E8F0',
     borderRadius: 999,
     overflow: 'hidden',
-    marginBottom: 8,
+    marginBottom: 5,
   },
   compactBarFill: {
     height: '100%',
@@ -1526,21 +1561,29 @@ const styles = StyleSheet.create({
   compactStepsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 6,
+    gap: 4,
+  },
+  compactStepsRowPhone: {
+    flexWrap: 'wrap',
+    rowGap: 5,
   },
   compactStepCol: {
     flex: 1,
     alignItems: 'flex-start',
   },
+  compactStepColPhone: {
+    flex: 0,
+    width: '48%',
+  },
   compactStepHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
   compactCircle: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
     borderWidth: 1.5,
     borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
@@ -1548,26 +1591,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   compactCircleText: {
-    fontSize: 10,
+    fontSize: 8.5,
     fontWeight: '700',
     color: '#64748B',
   },
   compactStepPct: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
     color: '#64748B',
   },
   compactStepLabel: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     color: '#475569',
     flexShrink: 1,
   },
   compactStepDate: {
-    fontSize: 10.5,
+    fontSize: 9.5,
     color: '#94A3B8',
-    marginLeft: 23,
-    marginTop: 1,
+    marginLeft: 19,
+    marginTop: 0,
   },
 
   // ── Clean Grouped-By-Segnalatore Styles ──
@@ -1618,15 +1661,32 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   segQuickFilterWrap: {
-    marginBottom: 12,
-    paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 10,
+    paddingBottom: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
+  },
+  segScrollArrowBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#0F172A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segScrollArrowText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
   },
   segQuickFilterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    paddingVertical: 2,
   },
   segPillFilter: {
     flexDirection: 'row',
@@ -1658,12 +1718,12 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   groupsStack: {
-    gap: 14,
-    paddingBottom: 16,
+    gap: 10,
+    paddingBottom: 14,
   },
   segGroupCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#CBD5E1',
     overflow: 'hidden',
@@ -1673,12 +1733,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
     backgroundColor: '#F8FAFC',
     borderLeftWidth: 4,
     borderLeftColor: '#DC002E',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
   },
@@ -1686,24 +1746,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
     flex: 1,
   },
   segGroupCodeBadge: {
     backgroundColor: '#DC002E',
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
   },
   segGroupCodeText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.4,
   },
   segGroupName: {
     color: '#0F172A',
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: '900',
   },
   segGroupCountPill: {

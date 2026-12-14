@@ -18,8 +18,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { BASE_URL } from '../config/apiConfig';
 
-// Compact, Sleek Row-Style Progress Diagram Card (with visual progress line & 4 percentage nodes)
-function CompactClientDiagramRow({ item, idx }) {
+// Compact, Sleek, Responsive Row-Style Progress Diagram Card
+function CompactClientDiagramRow({ item, idx, isPhone = false }) {
   const progress = item.progress || 25;
   const step1Done = progress >= 25;
   const step2Done = progress >= 50;
@@ -124,10 +124,10 @@ function CompactClientDiagramRow({ item, idx }) {
         />
       </View>
 
-      {/* Compact 4-Step Nodes Row (Circle + % + Label + Date inline/compact) */}
-      <View style={styles.compactStepsRow}>
+      {/* Compact 4-Step Nodes Row (4-col on desktop/tablet, 2x2 grid on phones) */}
+      <View style={[styles.compactStepsRow, isPhone && styles.compactStepsRowPhone]}>
         {steps.map((st, sIdx) => (
-          <View key={st.pct} style={styles.compactStepCol}>
+          <View key={st.pct} style={[styles.compactStepCol, isPhone && styles.compactStepColPhone]}>
             <View style={styles.compactStepHeader}>
               <View
                 style={[
@@ -185,6 +185,7 @@ export default function SegnalatoreScreen({ navigation, route }) {
   const { user, token, isAdminPreview, previewSegnalatore } = route.params || {};
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
+  const isPhone = width < 560;
   const isSmallPhone = width < 390;
 
   // Resolve real user object even after browser F5 refresh
@@ -539,6 +540,7 @@ export default function SegnalatoreScreen({ navigation, route }) {
                     key={item.id}
                     item={item}
                     idx={idx}
+                    isPhone={isPhone}
                   />
                 ))}
               </View>
@@ -910,8 +912,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   compactDiagramCard: {
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
   },
@@ -919,18 +921,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    flexWrap: 'wrap',
+    gap: 5,
+    marginBottom: 4,
   },
   compactNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     flex: 1,
-    gap: 8,
+    gap: 6,
     paddingRight: 8,
   },
   compactClientName: {
-    fontSize: 13.5,
+    fontSize: 12.5,
     fontWeight: '800',
     color: '#0F172A',
   },
@@ -938,35 +942,35 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     borderWidth: 1,
     borderColor: '#CBD5E1',
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 1,
-    borderRadius: 5,
+    borderRadius: 4,
   },
   compactPraticaText: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '700',
     color: '#475569',
   },
   compactPhoneText: {
-    fontSize: 11,
+    fontSize: 10.5,
     color: '#64748B',
   },
   compactPctPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: 6,
   },
   compactPctPillText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
   },
   compactBarTrack: {
     width: '100%',
-    height: 6,
+    height: 4,
     backgroundColor: '#E2E8F0',
     borderRadius: 3,
     overflow: 'hidden',
-    marginBottom: 8,
+    marginBottom: 5,
   },
   compactBarFill: {
     height: '100%',
@@ -975,11 +979,19 @@ const styles = StyleSheet.create({
   compactStepsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
+  },
+  compactStepsRowPhone: {
+    flexWrap: 'wrap',
+    rowGap: 5,
   },
   compactStepCol: {
     flex: 1,
     paddingRight: 4,
+  },
+  compactStepColPhone: {
+    flex: 0,
+    width: '48%',
   },
   compactStepHeader: {
     flexDirection: 'row',
@@ -987,9 +999,9 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   compactCircle: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
     borderWidth: 1.5,
     borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
@@ -997,24 +1009,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   compactCircleText: {
-    fontSize: 9.5,
+    fontSize: 8.5,
     fontWeight: '700',
     color: '#64748B',
   },
   compactStepPct: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '700',
     color: '#64748B',
   },
   compactStepLabel: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     color: '#475569',
+    flexShrink: 1,
   },
   compactStepDate: {
-    fontSize: 10,
+    fontSize: 9.5,
     color: '#94A3B8',
-    marginLeft: 22,
-    marginTop: 1,
+    marginLeft: 19,
+    marginTop: 0,
   },
 });
