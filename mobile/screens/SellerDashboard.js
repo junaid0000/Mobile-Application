@@ -15,7 +15,7 @@ import {
   useWindowDimensions,
   StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -25,6 +25,7 @@ export default function SellerDashboard({ navigation, route }) {
   const { user, token } = route.params || {};
 
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const isMobile = width < 768;
 
   // Settings & Drawer state
@@ -284,7 +285,14 @@ export default function SellerDashboard({ navigation, route }) {
         onRequestClose={() => setDrawerVisible(false)}
       >
         <View style={styles.drawerOverlay}>
-          <View style={[styles.leftDrawerContainer, { width: isMobile ? '68%' : 290 }]}>
+          <View style={[
+            styles.leftDrawerContainer,
+            {
+              width: isMobile ? Math.min(310, Math.round(width * 0.8)) : 290,
+              paddingTop: Math.max(insets.top + 10, Platform.OS === 'ios' ? 64 : 24),
+              paddingBottom: Math.max(insets.bottom + 8, 16),
+            },
+          ]}>
             <View style={styles.drawerHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Text style={{ fontSize: 20 }}>⚙️</Text>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Platform, Image, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import axios from 'axios';
 import { BASE_URL } from '../config/apiConfig';
 
@@ -66,7 +67,8 @@ export default function SignupScreen({ navigation }) {
   };
 
   return (
-    <ScrollView style={styles.scrollContainer} contentContainerStyle={styles.container}>
+    <SafeAreaView style={styles.scrollContainer} edges={['top', 'bottom']}>
+      <ScrollView style={styles.scrollContainer} contentContainerStyle={styles.container}>
       <View style={styles.header}>
         <Image 
           source={require('../assets/images/logo.png')} 
@@ -221,7 +223,8 @@ export default function SignupScreen({ navigation }) {
           <Text style={styles.linkText}>Hai già un account? <Text style={styles.linkHighlight}>Accedi</Text></Text>
         </TouchableOpacity>
       </View>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -232,7 +235,7 @@ const styles = StyleSheet.create({
   },
   container: {
     padding: 24,
-    paddingTop: Platform.OS === 'ios' ? 60 : 40,
+    paddingTop: 20,
     justifyContent: 'center',
   },
   header: {

@@ -17,7 +17,7 @@ import {
   Alert,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -252,6 +252,7 @@ const dropStyles = StyleSheet.create({
 // ─── Main Appointments Screen ───────────────────────────────────────────────
 export default function AppointmentsScreen({ navigation, route }) {
   const { width: winWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const isPhone = winWidth < 640;
   const isCompactPhone = winWidth < 380;
   const { user, token } = route?.params || {};
@@ -1023,7 +1024,14 @@ export default function AppointmentsScreen({ navigation, route }) {
         onRequestClose={() => setDrawerVisible(false)}
       >
         <View style={s.drawerOverlay}>
-          <View style={[s.leftDrawerContainer, { width: Math.min(320, Math.round(winWidth * 0.85)) }]}>
+          <View style={[
+            s.leftDrawerContainer,
+            {
+              width: Math.min(320, Math.round(winWidth * 0.85)),
+              paddingTop: Math.max(insets.top + 10, Platform.OS === 'ios' ? 64 : 24),
+              paddingBottom: Math.max(insets.bottom + 8, 16),
+            },
+          ]}>
             <View style={s.drawerHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Text style={{ fontSize: 20 }}>⚙️</Text>

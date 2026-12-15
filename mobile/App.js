@@ -33,7 +33,7 @@ function clearWebSession() {
     try {
       window.sessionStorage.removeItem('rossomandi_active_session');
       window.sessionStorage.removeItem('rossomandi_active_user');
-    } catch (e) {}
+    } catch (e) { }
   }
 }
 
@@ -50,7 +50,7 @@ function forceLoginScreen() {
       if (window.location.pathname !== '/' || window.location.search) {
         window.history.replaceState(null, '', '/');
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 }
 
@@ -127,6 +127,64 @@ export default function App() {
   }, []);
 
   React.useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    try {
+      // Ensure iPhone 14/15/16/17/18 Dynamic Island & Home Indicator safe-area + 100dvh support
+      let vp = document.querySelector('meta[name="viewport"]');
+      if (!vp) {
+        vp = document.createElement('meta');
+        vp.setAttribute('name', 'viewport');
+        document.head.appendChild(vp);
+      }
+      vp.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover');
+
+      const ensureMeta = (name, content) => {
+        let el = document.querySelector(`meta[name="${name}"]`);
+        if (!el) {
+          el = document.createElement('meta');
+          el.setAttribute('name', name);
+          document.head.appendChild(el);
+        }
+        el.setAttribute('content', content);
+      };
+      ensureMeta('apple-mobile-web-app-capable', 'yes');
+      ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
+      ensureMeta('theme-color', '#0B0E14');
+
+      if (!document.getElementById('rossomandi-ios-responsive-css')) {
+        const style = document.createElement('style');
+        style.id = 'rossomandi-ios-responsive-css';
+        style.textContent = `
+          html, body {
+            height: 100%;
+            height: 100dvh;
+            background-color: #000000;
+            overscroll-behavior-y: none;
+            -webkit-text-size-adjust: 100%;
+          }
+          #root {
+            box-sizing: border-box;
+            height: 100%;
+            height: 100dvh;
+            padding-top: env(safe-area-inset-top, 0px);
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+            padding-left: env(safe-area-inset-left, 0px);
+            padding-right: env(safe-area-inset-right, 0px);
+            background-color: #000000;
+          }
+          /* Prevent iPhone Safari auto-zoom when tapping text inputs */
+          @supports (-webkit-touch-callout: none) {
+            input, textarea, select {
+              font-size: 16px !important;
+            }
+          }
+        `;
+        document.head.appendChild(style);
+      }
+    } catch (e) { }
+  }, []);
+
+  React.useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
 
     // If user left the application (e.g., pressed Back to outside website/New Tab)
@@ -144,7 +202,7 @@ export default function App() {
           forceLoginScreen();
           return;
         }
-      } catch (e) {}
+      } catch (e) { }
       enforceWebAuthGuard();
     };
 
@@ -178,7 +236,7 @@ export default function App() {
                 forceLoginScreen();
                 return;
               }
-            } catch (e) {}
+            } catch (e) { }
           }
           enforceWebAuthGuard();
         }}
@@ -207,66 +265,66 @@ export default function App() {
 
           {/* Admin: full-screen dashboard */}
           <Stack.Screen name="AdminDashboard" component={AdminDashboard} />
-          
+
           {/* Admin Appointments view stack entry */}
           <Stack.Screen name="Appointments" component={AppointmentsScreen} />
-          
+
           {/* Admin Office Chat view stack entry */}
-          <Stack.Screen 
-            name="OfficeChat" 
-            component={OfficeChatScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen
+            name="OfficeChat"
+            component={OfficeChatScreen}
+            options={{ headerShown: false }}
           />
 
           {/* Stock Usato Inventory view stack entry */}
-          <Stack.Screen 
-            name="StockUsato" 
-            component={StockUsatoScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen
+            name="StockUsato"
+            component={StockUsatoScreen}
+            options={{ headerShown: false }}
           />
 
           {/* Portale Hub & Sub-screens */}
-          <Stack.Screen 
-            name="PortalHub" 
-            component={PortalHubScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen
+            name="PortalHub"
+            component={PortalHubScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="PortalList" 
-            component={PortalListScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen
+            name="PortalList"
+            component={PortalListScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="PortalCarDetail" 
-            component={PortalCarDetailScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen
+            name="PortalCarDetail"
+            component={PortalCarDetailScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="PortalShowcase" 
-            component={PortalShowcaseScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen
+            name="PortalShowcase"
+            component={PortalShowcaseScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="PortalShowcaseDetail" 
-            component={PortalShowcaseDetailScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen
+            name="PortalShowcaseDetail"
+            component={PortalShowcaseDetailScreen}
+            options={{ headerShown: false }}
           />
 
           {/* Segnalatori Access & QR Code Screens */}
-          <Stack.Screen 
-            name="SegnalatoreScreen" 
-            component={SegnalatoreScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen
+            name="SegnalatoreScreen"
+            component={SegnalatoreScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="AdminSegnalatori" 
-            component={AdminSegnalatoriScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen
+            name="AdminSegnalatori"
+            component={AdminSegnalatoriScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="QrPreventivo" 
-            component={QrPreventivoScreen} 
-            options={{ headerShown: false }} 
+          <Stack.Screen
+            name="QrPreventivo"
+            component={QrPreventivoScreen}
+            options={{ headerShown: false }}
           />
 
           {/* Commerciante Car Photo Upload Screen */}
