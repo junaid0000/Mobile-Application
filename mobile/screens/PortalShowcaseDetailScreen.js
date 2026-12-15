@@ -5,22 +5,20 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   StatusBar,
   Image,
-  Dimensions,
   Platform,
   Alert,
   Linking,
   Modal,
   TextInput,
   ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import axios from "axios";
 import { BASE_URL } from "../config/apiConfig";
-
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
-const IS_WIDE = SCREEN_WIDTH > 860;
+import { safeGoBack } from "../utils/safeNav";
 
 function getCarImage(item) {
   if (item?.image_url) {
@@ -56,6 +54,9 @@ const C = {
 
 export default function PortalShowcaseDetailScreen({ navigation, route }) {
   const { car, user, token } = route.params || {};
+  const { width: windowWidth } = useWindowDimensions();
+  const isWide = windowWidth >= 900;
+  const isPhone = windowWidth < 600;
 
   const scrollViewRef = useRef(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -352,11 +353,13 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => navigation.goBack()}
+          onPress={() => safeGoBack(navigation, route.params, "PortalShowcase")}
           activeOpacity={0.8}
         >
           <Text style={styles.backBtnIcon}>‹</Text>
-          <Text style={styles.backBtnText}>Torna alla Vetrina</Text>
+          <Text style={styles.backBtnText}>
+            {isPhone ? "Vetrina" : "Torna alla Vetrina"}
+          </Text>
         </TouchableOpacity>
 
         {user?.role !== 'external' && (
@@ -366,7 +369,9 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
               onPress={handleOpenGestionale}
               activeOpacity={0.8}
             >
-              <Text style={styles.gestionaleBtnText}>⚙️ Vista Gestionale</Text>
+              <Text style={styles.gestionaleBtnText}>
+                {isPhone ? "⚙️ Gestionale" : "⚙️ Vista Gestionale"}
+              </Text>
             </TouchableOpacity>
           </View>
         )}
@@ -395,7 +400,12 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
 
         {/* ── Vehicle Hero Banner with Clean Image & Tap to Zoom ── */}
         <View style={styles.heroSection}>
-          <View style={styles.heroImageCard}>
+          <View
+            style={[
+              styles.heroImageCard,
+              { height: isWide ? 420 : isPhone ? 210 : 300 },
+            ]}
+          >
             {imgUri ? (
               <TouchableOpacity
                 activeOpacity={0.92}
@@ -409,7 +419,7 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
                 />
               </TouchableOpacity>
             ) : (
-              <View style={[styles.heroImageTouchable, { justifyContent: 'center', alignItems: 'center', minHeight: 220, backgroundColor: '#070E1A' }]}>
+              <View style={[styles.heroImageTouchable, { justifyContent: 'center', alignItems: 'center', minHeight: 190, backgroundColor: '#070E1A' }]}>
                 <Text style={{ fontSize: 52, opacity: 0.35, marginBottom: 8 }}>🚗</Text>
                 <Text style={{ fontSize: 13, color: '#64748B', fontWeight: '600' }}>Nessuna foto disponibile</Text>
               </View>
@@ -417,16 +427,16 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
           </View>
         </View>
 
-        {/* ── Main Content Grid (Responsive Layout) ── */}
-        <View style={[styles.mainLayout, IS_WIDE && styles.mainLayoutWide]}>
+        {/* ── Main Content Grid (Live Responsive Layout) ── */}
+        <View style={[styles.mainLayout, isWide && styles.mainLayoutWide]}>
           
           {/* ── Left Column: Specs & Offer Highlights ── */}
-          <View style={[styles.leftColumn, IS_WIDE && styles.leftColumnWide]}>
+          <View style={[styles.leftColumn, isWide && styles.leftColumnWide]}>
             
             {/* Title Header Card */}
-            <View style={styles.titleCard}>
+            <View style={[styles.titleCard, isPhone && { padding: 14 }]}>
               <Text style={styles.titleBrand}>{brand}</Text>
-              <Text style={styles.titleModel}>{model}</Text>
+              <Text style={[styles.titleModel, isPhone && { fontSize: 19, lineHeight: 24 }]}>{model}</Text>
             </View>
 
             {/* Quick Specs Grid */}
@@ -459,7 +469,7 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
           </View>
 
           {/* ── Right Column: Sticky Pricing & Action Card ── */}
-          <View style={[styles.rightColumn, IS_WIDE && styles.rightColumnWide]}>
+          <View style={[styles.rightColumn, isWide && styles.rightColumnWide]}>
             
             <View style={styles.pricingCard}>
               <View style={styles.pricingHeader}>
@@ -531,7 +541,7 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
                 {hasPdf ? (
                   <View style={styles.pdfButtonsContainer}>
                     {/* Primary Pair: Visualizza & Invia al Cliente */}
-                    <View style={styles.pdfPrimaryRow}>
+                    <View style={[styles.pdfPrimaryRow, { flexDirection: isPhone ? "column" : "row" }]}>
                       {/* 1. Visualizza PDF */}
                       <TouchableOpacity
                         style={styles.btnVisualizzaLux}
@@ -564,7 +574,7 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
                     </View>
 
                     {/* Secondary Utility Row: Sostituisci & Rimuovi */}
-                    <View style={styles.pdfSecondaryRow}>
+                    <View style={[styles.pdfSecondaryRow, { flexDirection: isPhone ? "column" : "row" }]}>
                       {/* 3. Sostituisci PDF */}
                       <TouchableOpacity
                         style={styles.btnSecondaryLux}
@@ -661,7 +671,7 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
       </ScrollView>
 
       {/* ── Floating Quick Scroll Buttons (Su / Giù) Desktop Only ── */}
-      {IS_WIDE && (
+      {isWide && (
         <View style={styles.floatingScrollControls}>
           {showScrollTop && (
             <TouchableOpacity
@@ -1026,7 +1036,7 @@ const styles = StyleSheet.create({
   },
   heroImageCard: {
     width: "100%",
-    height: IS_WIDE ? 440 : 250,
+    height: 240,
     borderRadius: 14,
     overflow: "hidden",
     backgroundColor: "#050B14",
@@ -2005,11 +2015,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pdfPrimaryRow: {
-    flexDirection: SCREEN_WIDTH > 540 ? "row" : "column",
+    flexDirection: "row",
     gap: 8,
   },
   pdfSecondaryRow: {
-    flexDirection: SCREEN_WIDTH > 420 ? "row" : "column",
+    flexDirection: "row",
     gap: 8,
   },
 

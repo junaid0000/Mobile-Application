@@ -8,18 +8,20 @@ import {
   TextInput,
   ActivityIndicator,
   RefreshControl,
-  SafeAreaView,
   StatusBar,
   useWindowDimensions,
   Platform,
   ScrollView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import axios from 'axios';
 import { BASE_URL } from '../config/apiConfig';
+import { safeGoBack } from '../utils/safeNav';
 
 export default function PortalListScreen({ navigation, route }) {
   const { user, token } = route.params || {};
   const { width } = useWindowDimensions();
+  const isPhone = width < 768;
 
   const [cars, setCars] = useState([]);
   const [contrattiMap, setContrattiMap] = useState({});
@@ -221,28 +223,119 @@ export default function PortalListScreen({ navigation, route }) {
     );
   };
 
+  // Clean Responsive Mobile Card (Zero Horizontal Cutoff on iPhone 11-18 Pro Max & Android!)
+  const renderMobileCard = ({ item }) => {
+    const carContratto = contrattiMap[String(item.interno)] || contrattiMap[`idx_${item.indice}`];
+    return (
+      <TouchableOpacity
+        style={styles.mobileCarCard}
+        activeOpacity={0.8}
+        onPress={() => navigation.navigate('PortalCarDetail', { car: item, carContratto, user, token })}
+      >
+        <View style={styles.mobileCardTopRow}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+            <Text style={styles.mobileIndiceText}>#{item.indice}</Text>
+            <View style={styles.mobileBrandPill}>
+              <Text style={styles.mobileBrandText}>{item.marca || 'AUTO'}</Text>
+            </View>
+            {item.tipo_appunt_vendita ? (
+              <Text style={styles.mobileTipoText} numberOfLines={1}>
+                {item.tipo_appunt_vendita}
+              </Text>
+            ) : null}
+          </View>
+
+          {item.has_pdf ? (
+            <View style={styles.pdfBadgeReady}>
+              <Text style={styles.pdfBadgeReadyText}>✓ PDF</Text>
+            </View>
+          ) : (
+            <View style={styles.pdfBadgeWaiting}>
+              <Text style={styles.pdfBadgeWaitingText}>No PDF</Text>
+            </View>
+          )}
+        </View>
+
+        <Text style={styles.mobileModelText} numberOfLines={2}>
+          {item.modello}
+        </Text>
+
+        <View style={styles.mobileMetaRow}>
+          <Text style={styles.mobileMetaItem} numberOfLines={1}>
+            🎨 {item.colore_vn || 'N/D'}
+          </Text>
+          <Text style={styles.mobileMetaItem}>
+            📎 Nota1: {item.nota1 || 'Vuoto'}
+          </Text>
+        </View>
+
+        <View style={styles.mobileCardFooter}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
+            <Text style={styles.mobileRataText}>
+              {item.rata_f_zero ? `€ ${Number(item.rata_f_zero).toFixed(2)}/m` : '-'}
+            </Text>
+            {item.rimborso ? (
+              <Text style={styles.mobileRimborsoText}>
+                Rimb. € {Number(item.rimborso).toFixed(2)}
+              </Text>
+            ) : null}
+          </View>
+          <View style={styles.actionBtnPill}>
+            <Text style={styles.actionBtnPillText}>Apri ➜</Text>
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <StatusBar barStyle="light-content" backgroundColor="#0B0F19" />
 
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.backButtonIcon}>‹</Text>
-          <Text style={styles.backButtonText}>Torna al Portale</Text>
-        </TouchableOpacity>
-        <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text style={styles.headerTitle}>Portale Preventivi Esterni</Text>
-          <Text style={styles.headerSubtitle}>tabPreventiviEsterni • Vista Foglio Excel / Access</Text>
+      {/* Header: Clean 2-Row on Phones, Single-Row on Desktop */}
+      {isPhone ? (
+        <View style={styles.headerMobile}>
+          <View style={styles.headerMobileTopRow}>
+            <TouchableOpacity
+              style={[styles.backButton, { paddingHorizontal: 10, paddingVertical: 6 }]}
+              onPress={() => safeGoBack(navigation, route.params, 'PortalHub')}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.backButtonIcon, { fontSize: 17 }]}>‹</Text>
+              <Text style={[styles.backButtonText, { fontSize: 12 }]}>Portale</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.refreshButton, { paddingHorizontal: 10, paddingVertical: 6 }]}
+              onPress={onRefresh}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.refreshButtonIcon}>🔄</Text>
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.headerTitleMobile}>Portale Preventivi Esterni</Text>
+          <Text style={styles.headerSubtitle}>tabPreventiviEsterni • Dati Live Access</Text>
         </View>
-        <TouchableOpacity style={styles.refreshButton} onPress={onRefresh} activeOpacity={0.8}>
-          <Text style={styles.refreshButtonIcon}>🔄</Text>
-        </TouchableOpacity>
-      </View>
+      ) : (
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => safeGoBack(navigation, route.params, 'PortalHub')}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.backButtonIcon}>‹</Text>
+            <Text style={styles.backButtonText}>Torna al Portale</Text>
+          </TouchableOpacity>
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <Text style={styles.headerTitle}>Portale Preventivi Esterni</Text>
+            <Text style={styles.headerSubtitle}>tabPreventiviEsterni • Vista Foglio Excel / Access</Text>
+          </View>
+          <TouchableOpacity style={styles.refreshButton} onPress={onRefresh} activeOpacity={0.8}>
+            <Text style={styles.refreshButtonIcon}>🔄</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Sub-bar with Summary Metrics and Search */}
       <View style={styles.topBarContainer}>
@@ -288,13 +381,30 @@ export default function PortalListScreen({ navigation, route }) {
         </View>
       </View>
 
-      {/* Main Excel-style Spreadsheet View */}
+      {/* Main View: Full-Width Cards on Phones, Excel Spreadsheet on Tablet/Desktop */}
       <View style={styles.spreadsheetWrapper}>
         {loading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#38BDF8" />
             <Text style={styles.loadingText}>Caricamento tabella veicoli dal server...</Text>
           </View>
+        ) : isPhone ? (
+          <FlatList
+            data={filteredCars}
+            keyExtractor={(item, index) => item.id ? String(item.id) : (item.indice || String(index))}
+            renderItem={renderMobileCard}
+            contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: 30 }}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#38BDF8" />
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Text style={{ fontSize: 36, marginBottom: 10 }}>📊</Text>
+                <Text style={styles.emptyTitle}>Nessun record trovato</Text>
+                <Text style={styles.emptySubtitle}>Prova a modificare i filtri di ricerca</Text>
+              </View>
+            }
+          />
         ) : (
           <ScrollView
             horizontal
@@ -369,6 +479,94 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 18,
     fontWeight: '700',
+  },
+  headerMobile: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1E293B',
+    backgroundColor: '#111827',
+  },
+  headerMobileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  headerTitleMobile: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  mobileCarCard: {
+    backgroundColor: '#111827',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+  },
+  mobileCardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    gap: 6,
+  },
+  mobileIndiceText: {
+    color: '#38BDF8',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  mobileBrandPill: {
+    backgroundColor: '#1E293B',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  mobileBrandText: {
+    color: '#F8FAFC',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  mobileTipoText: {
+    color: '#94A3B8',
+    fontSize: 11,
+    flexShrink: 1,
+  },
+  mobileModelText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 19,
+    marginBottom: 6,
+  },
+  mobileMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 8,
+  },
+  mobileMetaItem: {
+    color: '#94A3B8',
+    fontSize: 11.5,
+  },
+  mobileCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.06)',
+  },
+  mobileRataText: {
+    color: '#2ED573',
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  mobileRimborsoText: {
+    color: '#CBD5E1',
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   headerSubtitle: {
     color: '#94A3B8',

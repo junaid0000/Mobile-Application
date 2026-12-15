@@ -125,10 +125,10 @@ function CompactClientDiagramRow({ item, idx, isPhone = false }) {
         />
       </View>
 
-      {/* Compact 4-Step Nodes Row (4-col on desktop/tablet, 2x2 grid on phones) */}
+      {/* Compact 4-Step Nodes Row (4-col on desktop/tablet, crisp 2x2 grid on phones) */}
       <View style={[styles.compactStepsRow, isPhone && styles.compactStepsRowPhone]}>
         {steps.map((st, sIdx) => (
-          <View key={st.pct} style={[styles.compactStepCol, isPhone && styles.compactStepColPhone]}>
+          <View key={st.pct} style={isPhone ? styles.compactStepColPhone : styles.compactStepCol}>
             <View style={styles.compactStepHeader}>
               <View
                 style={[
@@ -186,8 +186,8 @@ export default function SegnalatoreScreen({ navigation, route }) {
   const { user, token, isAdminPreview, previewSegnalatore } = route.params || {};
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
-  const isPhone = width < 560;
-  const isSmallPhone = width < 390;
+  const isPhone = width < 700;
+  const isSmallPhone = width < 400;
 
   // Resolve real user object even after browser F5 refresh
   const [resolvedUser, setResolvedUser] = useState(() => {
@@ -375,7 +375,14 @@ export default function SegnalatoreScreen({ navigation, route }) {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[
+          styles.scrollContent,
+          activeTab !== 'home' && { justifyContent: 'flex-start', paddingTop: 14, paddingBottom: 28 },
+        ]}
+        showsVerticalScrollIndicator={true}
+      >
         {/* ═══════════════════════════════════════════════════════════════════
             VIEW 1: FIRST PAGE WHEN SEGNALATORE LOGS IN
            ═══════════════════════════════════════════════════════════════════ */}
@@ -787,6 +794,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '800',
+    textAlign: 'center',
   },
   whatsappBtn: {
     width: '100%',
@@ -813,8 +821,9 @@ const styles = StyleSheet.create({
   },
   historyDiagramBtnText: {
     color: '#38BDF8',
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
+    textAlign: 'center',
   },
   historyTopBar: {
     flexDirection: 'row',
@@ -983,16 +992,23 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   compactStepsRowPhone: {
+    flexDirection: 'row',
     flexWrap: 'wrap',
-    rowGap: 5,
+    justifyContent: 'space-between',
+    rowGap: 6,
+    columnGap: 6,
   },
   compactStepCol: {
     flex: 1,
     paddingRight: 4,
+    minWidth: 0,
   },
   compactStepColPhone: {
-    flex: 0,
     width: '48%',
+    flexBasis: '48%',
+    flexGrow: 0,
+    flexShrink: 0,
+    minWidth: 0,
   },
   compactStepHeader: {
     flexDirection: 'row',

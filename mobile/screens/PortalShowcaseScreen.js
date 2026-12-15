@@ -7,20 +7,18 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
-  SafeAreaView,
   StatusBar,
-  Dimensions,
   Image,
   Animated,
   Platform,
   RefreshControl,
   useWindowDimensions,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import axios from "axios";
 import { BASE_URL } from "../config/apiConfig";
-
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
+import { safeGoBack } from "../utils/safeNav";
 
 function getCarImage(item) {
   if (item?.image_url) {
@@ -40,7 +38,7 @@ function detectFuelType(item) {
 }
 
 // ── Compact, Ultra-Beautiful Car Card ──
-function LuxuryCarCard({ item, onPress }) {
+function LuxuryCarCard({ item, onPress, cardWidthStyle }) {
   const fuel = detectFuelType(item);
   const price = parseFloat(item.rata_f_zero || 0);
   const rimborso = parseFloat(item.rimborso || 0);
@@ -65,7 +63,7 @@ function LuxuryCarCard({ item, onPress }) {
       onPress={onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
-      style={styles.cardOuter}
+      style={[styles.cardOuter, cardWidthStyle]}
     >
       <Animated.View style={[styles.cardContainer, { transform: [{ scale: scaleAnim }] }]}>
         
@@ -372,7 +370,20 @@ export default function PortalShowcaseScreen({ navigation, route }) {
   }, [cars, searchQuery, activeBrands, activeTipi]);
 
   const { width: windowWidth } = useWindowDimensions();
-  const isDesktop = windowWidth > 860;
+  const isDesktop = windowWidth >= 900;
+  const isTablet = windowWidth >= 640 && windowWidth < 900;
+  const isPhone = windowWidth < 640;
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const activeFiltersCount =
+    activeBrands.length + activeTipi.length + (anticipoZero ? 1 : 0);
+
+  const cardWidthStyle = useMemo(() => {
+    if (windowWidth > 1150) return { width: 275, maxWidth: 320 };
+    if (isDesktop) return { width: 250, maxWidth: 310 };
+    if (isTablet) return { width: "48%", maxWidth: "48%" };
+    return { width: "100%", maxWidth: "100%" };
+  }, [windowWidth, isDesktop, isTablet]);
 
   const mainScrollRef = useRef(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -386,7 +397,7 @@ export default function PortalShowcaseScreen({ navigation, route }) {
   };
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={styles.root} edges={["top", "bottom"]}>
       <StatusBar barStyle="light-content" backgroundColor="#070D18" />
 
       {/* Web Custom Visible Scrollbar */}
@@ -477,33 +488,25 @@ export default function PortalShowcaseScreen({ navigation, route }) {
           <View style={styles.topNavMobileWrap}>
             <View style={styles.topNavMobileRow}>
               <TouchableOpacity
-                style={styles.navBackBtn}
-                onPress={() => {
-                  if (navigation.canGoBack()) {
-                    navigation.goBack();
-                  } else if (user?.role === 'admin') {
-                    navigation.navigate('AdminDashboard', { user, token });
-                  } else if (user) {
-                    navigation.navigate('SellerDashboard', { user, token });
-                  } else {
-                    navigation.navigate('Login');
-                  }
-                }}
+                style={[styles.navBackBtn, isPhone && { paddingHorizontal: 10, paddingVertical: 6 }]}
+                onPress={() => safeGoBack(navigation, route.params)}
                 activeOpacity={0.8}
               >
-                <Text style={styles.navBackIcon}>‹</Text>
-                <Text style={styles.navBackText}>
-                  {user ? 'Torna al Portale' : '🔐 Accedi Staff'}
+                <Text style={[styles.navBackIcon, isPhone && { fontSize: 16 }]}>‹</Text>
+                <Text style={[styles.navBackText, isPhone && { fontSize: 12 }]}>
+                  {user ? 'Portale' : '🔐 Accedi'}
                 </Text>
               </TouchableOpacity>
 
-              <View style={styles.navRightRow}>
+              <View style={[styles.navRightRow, isPhone && { gap: 8 }]}>
                 <View style={styles.navBrandCenter}>
-                  <Text style={styles.navBrandTitle}>ROSSOMANDI</Text>
+                  <Text style={[styles.navBrandTitle, isPhone && { fontSize: 13.5, letterSpacing: 1 }]}>
+                    ROSSOMANDI
+                  </Text>
                 </View>
                 <TouchableOpacity
-                  style={styles.navRefreshBtn}
-                  onPress={fetchCars}
+                  style={[styles.navRefreshBtn, isPhone && { paddingHorizontal: 8, paddingVertical: 6 }]}
+                  onPress={() => fetchCars(false)}
                   activeOpacity={0.7}
                 >
                   <Text style={styles.navRefreshIcon}>🔄</Text>
@@ -562,23 +565,65 @@ export default function PortalShowcaseScreen({ navigation, route }) {
             </Text>
           </View>
 
-          {/* 2-Column Responsive Body */}
-          <View style={styles.layoutRow}>
-            
-            {/* Left Sidebar Filter (240px) */}
-            <View style={styles.sidebarColumn}>
-              <LuxurySidebar
-                anticipoZero={anticipoZero}
-                setAnticipoZero={setAnticipoZero}
-                brands={brands}
-                activeBrands={activeBrands}
-                onToggleBrand={onToggleBrand}
-                tipi={tipi}
-                activeTipi={activeTipi}
-                onToggleTipo={onToggleTipo}
-                onReset={onReset}
-              />
+          {/* Mobile Collapsible Filter Trigger (keeps car cards 100% full width on iPhone & Android!) */}
+          {!isDesktop && (
+            <View style={styles.mobileFilterToggleRow}>
+              <TouchableOpacity
+                style={[
+                  styles.mobileFilterBtn,
+                  mobileFiltersOpen && styles.mobileFilterBtnActive,
+                ]}
+                onPress={() => setMobileFiltersOpen((v) => !v)}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.mobileFilterBtnText}>
+                  🎛️ Filtra le Offerte{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ""}
+                </Text>
+                <Text style={styles.mobileFilterBtnArrow}>
+                  {mobileFiltersOpen ? "▲" : "▼"}
+                </Text>
+              </TouchableOpacity>
+
+              {activeFiltersCount > 0 && (
+                <TouchableOpacity
+                  style={styles.mobileResetChip}
+                  onPress={onReset}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.mobileResetChipText}>✕ Azzera</Text>
+                </TouchableOpacity>
+              )}
             </View>
+          )}
+
+          {/* Responsive Body: 2-Column on Desktop, Single-Column Full Width on Mobile */}
+          <View
+            style={[
+              styles.layoutRow,
+              { flexDirection: isDesktop ? "row" : "column" },
+            ]}
+          >
+            {/* Filter Sidebar: Always visible on Desktop, Collapsible Drawer on Mobile */}
+            {(isDesktop || mobileFiltersOpen) && (
+              <View
+                style={[
+                  styles.sidebarColumn,
+                  { width: isDesktop ? 240 : "100%" },
+                ]}
+              >
+                <LuxurySidebar
+                  anticipoZero={anticipoZero}
+                  setAnticipoZero={setAnticipoZero}
+                  brands={brands}
+                  activeBrands={activeBrands}
+                  onToggleBrand={onToggleBrand}
+                  tipi={tipi}
+                  activeTipi={activeTipi}
+                  onToggleTipo={onToggleTipo}
+                  onReset={onReset}
+                />
+              </View>
+            )}
 
             {/* Right Cards Grid */}
             <View style={styles.gridColumn}>
@@ -597,11 +642,17 @@ export default function PortalShowcaseScreen({ navigation, route }) {
                   </TouchableOpacity>
                 </View>
               ) : (
-                <View style={styles.cardsGridWrap}>
+                <View
+                  style={[
+                    styles.cardsGridWrap,
+                    { justifyContent: isDesktop ? "flex-start" : "space-between" },
+                  ]}
+                >
                   {filtered.map((item) => (
                     <LuxuryCarCard
                       key={String(item.indice)}
                       item={item}
+                      cardWidthStyle={cardWidthStyle}
                       onPress={() =>
                         navigation.navigate("PortalShowcaseDetail", {
                           car: item,
@@ -846,19 +897,67 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
+  // ── Mobile Filter Toggle Bar ──
+  mobileFilterToggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 14,
+  },
+  mobileFilterBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#0C1729",
+    borderWidth: 1.5,
+    borderColor: "#F59E0B",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  mobileFilterBtnActive: {
+    backgroundColor: "#1A2438",
+  },
+  mobileFilterBtnText: {
+    color: "#FBBF24",
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  mobileFilterBtnArrow: {
+    color: "#FBBF24",
+    fontSize: 11,
+    fontWeight: "900",
+  },
+  mobileResetChip: {
+    backgroundColor: "rgba(239,68,68,0.16)",
+    borderWidth: 1,
+    borderColor: "#EF4444",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  mobileResetChipText: {
+    color: "#F87171",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+
   // ── Layout ──
   layoutRow: {
-    flexDirection: SCREEN_WIDTH > 860 ? "row" : "column",
+    flexDirection: "column",
     alignItems: "flex-start",
-    gap: 18,
+    gap: 16,
+    width: "100%",
   },
   sidebarColumn: {
-    width: SCREEN_WIDTH > 860 ? 240 : "100%",
+    width: "100%",
     flexShrink: 0,
   },
   gridColumn: {
     flex: 1,
     width: "100%",
+    minWidth: 0,
   },
 
   // ── Luxury Dark Sidebar ──
@@ -982,13 +1081,12 @@ const styles = StyleSheet.create({
   cardsGridWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 16,
-    justifyContent: SCREEN_WIDTH > 860 ? "flex-start" : "center",
+    gap: 14,
+    width: "100%",
   },
 
   cardOuter: {
-    width: SCREEN_WIDTH > 1150 ? 275 : SCREEN_WIDTH > 860 ? 250 : "100%",
-    maxWidth: 320,
+    width: "100%",
     marginBottom: 4,
   },
   cardContainer: {

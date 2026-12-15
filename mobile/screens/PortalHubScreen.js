@@ -5,12 +5,12 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
-  SafeAreaView,
   StatusBar,
   useWindowDimensions,
   Platform,
   ScrollView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { safeGoBack } from "../utils/safeNav";
 
 function AnimatedOrb({ color, size, top, left, delay }) {
@@ -91,7 +91,7 @@ function ActionHubButton({
       ]}
     >
       <Animated.View style={[styles.cardGlow, { backgroundColor: glowColor, opacity: glowOpacity }]} />
-      
+
       <TouchableOpacity
         style={styles.actionCardTouchable}
         onPress={onPress}

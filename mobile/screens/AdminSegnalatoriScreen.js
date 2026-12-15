@@ -146,7 +146,7 @@ function AdminClientProgressRow({ item, idx, isPhone = false, showSegnalatoreBad
       {/* Simple 4-Step Inline Row (4-col on desktop/tablet, crisp 2x2 grid on phones) */}
       <View style={[styles.compactStepsRow, isPhone && styles.compactStepsRowPhone]}>
         {steps.map((st, sIdx) => (
-          <View key={st.pct} style={[styles.compactStepCol, isPhone && styles.compactStepColPhone]}>
+          <View key={st.pct} style={isPhone ? styles.compactStepColPhone : styles.compactStepCol}>
             <View style={styles.compactStepHeader}>
               <View
                 style={[
@@ -204,7 +204,7 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
   const { user, token } = route.params || {};
   const { width } = useWindowDimensions();
   const isCompact = width < 860;
-  const isPhone = width < 560;
+  const isPhone = width < 700;
 
   const segFilterScrollRef = useRef(null);
   const segScrollXRef = useRef(0);
@@ -408,10 +408,10 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
       <StatusBar barStyle="light-content" />
 
       {/* ── Top Professional Toolbar Header ── */}
-      <View style={styles.topHeader}>
-        <View style={styles.headerLeft}>
+      <View style={[styles.topHeader, isPhone && styles.topHeaderPhone]}>
+        <View style={[styles.headerLeft, isPhone && { width: '100%', gap: 10 }]}>
           <TouchableOpacity
-            style={styles.backBtn}
+            style={[styles.backBtn, isPhone && { paddingHorizontal: 10, paddingVertical: 6 }]}
             onPress={() => {
               if (viewMode === 'clients') {
                 setViewMode('segnalatori');
@@ -424,13 +424,16 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
               {viewMode === 'clients' ? '← Segnalatori' : '← Dashboard'}
             </Text>
           </TouchableOpacity>
-          <View>
-            <Text style={styles.headerTitle}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text
+              style={[styles.headerTitle, isPhone && { fontSize: 15 }]}
+              numberOfLines={2}
+            >
               {viewMode === 'clients'
                 ? 'Avanzamento Clienti • Tutti i Segnalatori'
                 : 'Registro Segnalatori'}
             </Text>
-            <Text style={styles.headerSubtitle}>
+            <Text style={styles.headerSubtitle} numberOfLines={2}>
               {viewMode === 'clients'
                 ? 'Panoramica unica di tutti i clienti segnalati con avanzamento e codice segnalatore'
                 : 'Sincronizzato in tempo reale con Access (Tabella Segnalatori)'}
@@ -439,44 +442,45 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
         </View>
 
         {/* Summary KPI Badges + Admin-Only All-Clients Overview Button + Refresh */}
-        <View style={styles.headerRight}>
+        <View style={[styles.headerRight, isPhone && { width: '100%', gap: 6 }]}>
           <TouchableOpacity
             style={[
               styles.allClientsToggleBtn,
               viewMode === 'clients' && styles.allClientsToggleBtnActive,
+              isPhone && { paddingHorizontal: 9, paddingVertical: 6 },
             ]}
             activeOpacity={0.82}
             onPress={() =>
               setViewMode((prev) => (prev === 'clients' ? 'segnalatori' : 'clients'))
             }
           >
-            <Text style={styles.allClientsToggleText}>
+            <Text style={[styles.allClientsToggleText, isPhone && { fontSize: 11 }]}>
               {viewMode === 'clients'
                 ? '📋 Registro Segnalatori'
                 : `📊 Avanzamento Clienti (${allClients.length})`}
             </Text>
           </TouchableOpacity>
 
-          <View style={styles.kpiPill}>
-            <Text style={styles.kpiLabel}>TOTALE</Text>
+          <View style={[styles.kpiPill, isPhone && styles.kpiPillPhone]}>
+            <Text style={styles.kpiLabel}>TOT</Text>
             <Text style={styles.kpiValue}>{list.length}</Text>
           </View>
-          <View style={[styles.kpiPill, styles.kpiPillGreen]}>
-            <Text style={[styles.kpiLabel, { color: '#34D399' }]}>ATTIVI</Text>
+          <View style={[styles.kpiPill, styles.kpiPillGreen, isPhone && styles.kpiPillPhone]}>
+            <Text style={[styles.kpiLabel, { color: '#34D399' }]}>ATT</Text>
             <Text style={[styles.kpiValue, { color: '#34D399' }]}>{activeCount}</Text>
           </View>
-          <View style={[styles.kpiPill, styles.kpiPillBlue]}>
-            <Text style={[styles.kpiLabel, { color: '#38BDF8' }]}>ONLINE</Text>
+          <View style={[styles.kpiPill, styles.kpiPillBlue, isPhone && styles.kpiPillPhone]}>
+            <Text style={[styles.kpiLabel, { color: '#38BDF8' }]}>ON</Text>
             <Text style={[styles.kpiValue, { color: '#38BDF8' }]}>{loggedCount}</Text>
           </View>
           <TouchableOpacity
-            style={styles.refreshBtn}
+            style={[styles.refreshBtn, isPhone && { paddingHorizontal: 9, paddingVertical: 6 }]}
             onPress={() => {
               fetchSegnalatori(false);
               fetchAllClients(false);
             }}
           >
-            <Text style={styles.refreshBtnText}>↻ Aggiorna</Text>
+            <Text style={[styles.refreshBtnText, isPhone && { fontSize: 11 }]}>↻ Aggiorna</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -541,25 +545,22 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
               </View>
             </View>
 
-            {/* Row 2: Simple Stage Filters + Expand/Collapse All */}
+            {/* Row 2: Simple Stage Filters (wrapped cleanly on phones so nothing cuts off!) + Expand/Collapse All */}
             <View style={styles.subFilterBar}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.clientsFilterChipsRow}
-              >
+              <View style={styles.clientsFilterChipsWrap}>
                 {[
                   { key: 'all', label: `Tutti i Clienti (${allClients.length})` },
-                  { key: '100', label: `🏆 100% Consegna (${allClients.filter((c) => c.progress === 100).length})` },
-                  { key: '75', label: `🟣 75% Contratto (${allClients.filter((c) => c.progress === 75).length})` },
-                  { key: '50', label: `🔵 50% Preventivo (${allClients.filter((c) => c.progress === 50).length})` },
-                  { key: '25', label: `🟢 25% BDC (${allClients.filter((c) => c.progress === 25).length})` },
+                  { key: '100', label: `🏆 100% (${allClients.filter((c) => c.progress === 100).length})` },
+                  { key: '75', label: `🟣 75% (${allClients.filter((c) => c.progress === 75).length})` },
+                  { key: '50', label: `🔵 50% (${allClients.filter((c) => c.progress === 50).length})` },
+                  { key: '25', label: `🟢 25% (${allClients.filter((c) => c.progress === 25).length})` },
                 ].map((tab) => (
                   <TouchableOpacity
                     key={tab.key}
                     style={[
                       styles.clientFilterChip,
                       stageFilter === tab.key && styles.clientFilterChipActive,
+                      isPhone && { paddingHorizontal: 8, paddingVertical: 5 },
                     ]}
                     onPress={() => setStageFilter(tab.key)}
                   >
@@ -567,13 +568,14 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                       style={[
                         styles.clientFilterChipText,
                         stageFilter === tab.key && styles.clientFilterChipTextActive,
+                        isPhone && { fontSize: 11 },
                       ]}
                     >
                       {tab.label}
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </ScrollView>
+              </View>
 
               {clientsLayout === 'grouped' && groupedBySegnalatore.length > 1 && (
                 <TouchableOpacity
@@ -1030,10 +1032,17 @@ const styles = StyleSheet.create({
     borderBottomColor: '#1E293B',
     gap: 12,
   },
+  topHeaderPhone: {
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    gap: 8,
+  },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
+    flexShrink: 1,
+    minWidth: 0,
   },
   backBtn: {
     backgroundColor: '#1E293B',
@@ -1075,6 +1084,11 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 8,
     gap: 6,
+  },
+  kpiPillPhone: {
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    gap: 4,
   },
   kpiPillGreen: {
     backgroundColor: 'rgba(16,185,129,0.1)',
@@ -1416,6 +1430,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  clientsFilterChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
   clientFilterChip: {
     backgroundColor: '#F1F5F9',
     borderWidth: 1,
@@ -1574,16 +1595,24 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   compactStepsRowPhone: {
+    flexDirection: 'row',
     flexWrap: 'wrap',
-    rowGap: 5,
+    justifyContent: 'space-between',
+    rowGap: 6,
+    columnGap: 6,
   },
   compactStepCol: {
     flex: 1,
     alignItems: 'flex-start',
+    minWidth: 0,
   },
   compactStepColPhone: {
-    flex: 0,
     width: '48%',
+    flexBasis: '48%',
+    flexGrow: 0,
+    flexShrink: 0,
+    alignItems: 'flex-start',
+    minWidth: 0,
   },
   compactStepHeader: {
     flexDirection: 'row',
