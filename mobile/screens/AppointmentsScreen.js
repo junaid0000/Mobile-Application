@@ -15,7 +15,9 @@ import {
   Image,
   TextInput,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -180,7 +182,7 @@ const dropStyles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.7)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 30,
+    padding: 16,
   },
   menu: {
     backgroundColor: T.surface,
@@ -249,6 +251,9 @@ const dropStyles = StyleSheet.create({
 
 // ─── Main Appointments Screen ───────────────────────────────────────────────
 export default function AppointmentsScreen({ navigation, route }) {
+  const { width: winWidth } = useWindowDimensions();
+  const isPhone = winWidth < 640;
+  const isCompactPhone = winWidth < 380;
   const { user, token } = route?.params || {};
   const userRole = user?.role || 'client';
 
@@ -717,74 +722,166 @@ export default function AppointmentsScreen({ navigation, route }) {
     return d;
   };
 
-  const renderAppointmentItem = useCallback(({ item: appt, index }) => (
-    <View style={[s.lineItem, appt.cancellato && s.lineItemCancelled]}>
-      {/* Left: Date & Year Block */}
-      <View style={s.dateBlock}>
-        <Text style={s.dateText}>{getDateString(appt.data_ora)}</Text>
-        <Text style={s.yearText}>{getYearString(appt.data_ora)}</Text>
-      </View>
+  const renderAppointmentItem = useCallback(({ item: appt, index }) => {
+    const isTelefonico = appt.tipo?.toLowerCase().includes('telefon');
+    const codeLabel = appt.intorno ? appt.intorno.split('_')[0] : '';
+    const timeLabel = formatTime(appt.data_ora) || 'Orario N/D';
+    const dateLabel = getDateString(appt.data_ora);
+    const yearLabel = getYearString(appt.data_ora);
 
-      {/* Middle: Details Row */}
-      <View style={s.mainBlock}>
-        <View style={s.timeRow}>
-          <Text style={s.timeText}>
-            🕐 {formatTime(appt.data_ora) || 'Orario non spec.'}
-          </Text>
-        </View>
-        <Text
-          style={[s.clientText, appt.cancellato && s.clientTextCancelled]}
-          numberOfLines={1}
-        >
-          {appt.cliente || 'Cliente Sconosciuto'}
-        </Text>
-        <Text style={s.placeText} numberOfLines={1}>
-          📍 {appt.luogo || 'Sede non specificata'}
-        </Text>
-        {appt.note ? (
-          expandedNotes[appt.intorno] ? (
-            <TouchableOpacity onPress={() => toggleNote(appt.intorno)}>
-              <Text style={s.noteText}>📝 {appt.note}</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity onPress={() => toggleNote(appt.intorno)}>
-              <Text style={s.seeNoteText}>👁️ Visualizza nota</Text>
-            </TouchableOpacity>
-          )
-        ) : null}
-      </View>
+    if (isPhone) {
+      return (
+        <View style={[s.mobileCard, appt.cancellato && s.lineItemCancelled]}>
+          {/* Top Row: Date + Time on left, Code + Seller on right */}
+          <View style={s.mobileTopRow}>
+            <View style={s.mobileDateTimeGroup}>
+              <View style={s.mobileDatePill}>
+                <Text style={s.mobileDatePillText}>
+                  📅 {dateLabel}{yearLabel ? ` ${yearLabel}` : ''}
+                </Text>
+              </View>
+              <View style={s.mobileTimePill}>
+                <Text style={s.mobileTimePillText}>🕐 {timeLabel}</Text>
+              </View>
+            </View>
 
-      {/* Right: Badge Meta */}
-      <View style={s.rightBlock}>
-        <View style={s.codeBadgeSmall}>
-          <Text style={s.codeTextSmall}>#{appt.intorno ? appt.intorno.split('_')[0] : ''}</Text>
-        </View>
-        {appt.venditore && (
-          <View style={s.sellerBadgeSmall}>
-            <Text style={s.sellerTextSmall}>{appt.venditore}</Text>
+            <View style={s.mobileMetaRight}>
+              {!!codeLabel && (
+                <View style={s.codeBadgeSmall}>
+                  <Text style={s.codeTextSmall}>#{codeLabel}</Text>
+                </View>
+              )}
+              {!!appt.venditore && (
+                <View style={s.sellerBadgeSmall}>
+                  <Text style={s.sellerTextSmall}>{appt.venditore}</Text>
+                </View>
+              )}
+            </View>
           </View>
-        )}
-        {appt.tipo ? (
-          <View style={[
-            s.tipoBadge,
-            appt.tipo?.toLowerCase().includes('telefon') && s.tipoBadgeGreen,
-          ]}>
-            <Text style={[
-              s.tipoText,
-              appt.tipo?.toLowerCase().includes('telefon') && s.tipoTextGreen,
-            ]}>
-              {appt.tipo?.toLowerCase().includes('telefon') ? `☎️ ${appt.tipo}` : appt.tipo}
+
+          {/* Full-width Body: Client, Location, Note */}
+          <View style={s.mobileBody}>
+            <Text
+              style={[s.mobileClientText, appt.cancellato && s.clientTextCancelled]}
+              numberOfLines={2}
+            >
+              {appt.cliente || 'Cliente Sconosciuto'}
+            </Text>
+            <Text style={s.mobilePlaceText} numberOfLines={2}>
+              📍 {appt.luogo || 'Sede non specificata'}
+            </Text>
+
+            {appt.note ? (
+              expandedNotes[appt.intorno] ? (
+                <TouchableOpacity
+                  onPress={() => toggleNote(appt.intorno)}
+                  style={s.mobileNoteExpandedBox}
+                  activeOpacity={0.75}
+                >
+                  <Text style={s.noteText}>📝 {appt.note}</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => toggleNote(appt.intorno)}
+                  style={s.mobileSeeNoteBtn}
+                  activeOpacity={0.75}
+                >
+                  <Text style={s.mobileSeeNoteText} numberOfLines={1}>👁️ Visualizza nota</Text>
+                </TouchableOpacity>
+              )
+            ) : null}
+          </View>
+
+          {/* Bottom Row: Tipo & Cancelled badges */}
+          {(appt.tipo || appt.cancellato) ? (
+            <View style={s.mobileFooterRow}>
+              {appt.tipo ? (
+                <View style={[s.tipoBadge, { maxWidth: '100%' }, isTelefonico && s.tipoBadgeGreen]}>
+                  <Text style={[s.tipoText, isTelefonico && s.tipoTextGreen]} numberOfLines={1}>
+                    {isTelefonico ? `☎️ ${appt.tipo}` : appt.tipo}
+                  </Text>
+                </View>
+              ) : null}
+              {appt.cancellato && (
+                <View style={s.cancelledBadge}>
+                  <Text style={s.cancelledText} numberOfLines={1}>✕ Annullato</Text>
+                </View>
+              )}
+            </View>
+          ) : null}
+        </View>
+      );
+    }
+
+    return (
+      <View style={[s.lineItem, appt.cancellato && s.lineItemCancelled]}>
+        {/* Left: Date & Year Block */}
+        <View style={s.dateBlock}>
+          <Text style={s.dateText}>{dateLabel}</Text>
+          <Text style={s.yearText}>{yearLabel}</Text>
+        </View>
+
+        {/* Middle: Details Row */}
+        <View style={s.mainBlock}>
+          <View style={s.timeRow}>
+            <Text style={s.timeText}>
+              🕐 {timeLabel}
             </Text>
           </View>
-        ) : null}
-        {appt.cancellato && (
-          <View style={s.cancelledBadge}>
-            <Text style={s.cancelledText}>✕ Annullato</Text>
+          <Text
+            style={[s.clientText, appt.cancellato && s.clientTextCancelled]}
+            numberOfLines={1}
+          >
+            {appt.cliente || 'Cliente Sconosciuto'}
+          </Text>
+          <Text style={s.placeText} numberOfLines={1}>
+            📍 {appt.luogo || 'Sede non specificata'}
+          </Text>
+          {appt.note ? (
+            expandedNotes[appt.intorno] ? (
+              <TouchableOpacity onPress={() => toggleNote(appt.intorno)}>
+                <Text style={s.noteText}>📝 {appt.note}</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity onPress={() => toggleNote(appt.intorno)}>
+                <Text style={s.seeNoteText}>👁️ Visualizza nota</Text>
+              </TouchableOpacity>
+            )
+          ) : null}
+        </View>
+
+        {/* Right: Badge Meta */}
+        <View style={s.rightBlock}>
+          <View style={s.codeBadgeSmall}>
+            <Text style={s.codeTextSmall}>#{codeLabel}</Text>
           </View>
-        )}
+          {appt.venditore && (
+            <View style={s.sellerBadgeSmall}>
+              <Text style={s.sellerTextSmall}>{appt.venditore}</Text>
+            </View>
+          )}
+          {appt.tipo ? (
+            <View style={[
+              s.tipoBadge,
+              isTelefonico && s.tipoBadgeGreen,
+            ]}>
+              <Text style={[
+                s.tipoText,
+                isTelefonico && s.tipoTextGreen,
+              ]}>
+                {isTelefonico ? `☎️ ${appt.tipo}` : appt.tipo}
+              </Text>
+            </View>
+          ) : null}
+          {appt.cancellato && (
+            <View style={s.cancelledBadge}>
+              <Text style={s.cancelledText}>✕ Annullato</Text>
+            </View>
+          )}
+        </View>
       </View>
-    </View>
-  ), [expandedNotes]);
+    );
+  }, [expandedNotes, isPhone]);
 
   const [renderLimit, setRenderLimit] = useState(30);
 
@@ -813,7 +910,7 @@ export default function AppointmentsScreen({ navigation, route }) {
 
 
   return (
-    <View style={s.container}>
+    <SafeAreaView style={s.container} edges={['top', 'bottom']}>
       {/* Sliding In-App Upcoming Alert Banner */}
       {activeNotification && (
         <View style={s.notificationBanner}>
@@ -836,41 +933,40 @@ export default function AppointmentsScreen({ navigation, route }) {
       )}
 
       {/* ── Top Nav Bar ─────────────────────────────────────────── */}
-      <View style={s.topBar}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <View style={[s.topBar, isPhone && s.topBarMobile]}>
+        <View style={s.topBarLeft}>
           <TouchableOpacity
             onPress={() => safeGoBack(navigation, route?.params)}
-            style={{ marginRight: 12, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 8 }}
+            style={s.backBtn}
+            activeOpacity={0.75}
           >
-            <Text style={{ color: '#FFF', fontSize: 16, fontWeight: 'bold' }}>◀</Text>
+            <Text style={s.backBtnText}>◀</Text>
           </TouchableOpacity>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Image
-              source={require('../assets/images/logo.png')}
-              style={s.logo}
-              resizeMode="contain"
-            />
-            <View>
-              <Text style={s.headerTitle}>Appuntamenti</Text>
-              <Text style={s.headerSubTitle}>
-                {sellerCode ? `Codice: ${sellerCode}` : 'Tutti I Venditori'}
-              </Text>
-            </View>
+          <Image
+            source={require('../assets/images/logo.png')}
+            style={[s.logo, isPhone && s.logoMobile]}
+            resizeMode="contain"
+          />
+          <View style={s.headerTitleWrap}>
+            <Text style={[s.headerTitle, isCompactPhone && { fontSize: 15 }]} numberOfLines={1}>
+              Appuntamenti
+            </Text>
+            <Text style={s.headerSubTitle} numberOfLines={1}>
+              {sellerCode ? `Codice: ${sellerCode}` : 'Tutti i Venditori'}
+            </Text>
           </View>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <View style={s.statsChip}>
-            <Text style={s.statsChipText}>
-              📅 {displayedAppointments.length}
-            </Text>
-          </View>
+        <View style={[s.statsChip, isPhone && s.statsChipMobile]}>
+          <Text style={[s.statsChipText, isPhone && s.statsChipTextMobile]} numberOfLines={1}>
+            📅 {displayedAppointments.length}
+          </Text>
         </View>
       </View>
 
       {/* ── Seller Filter Dropdown Bar ─────────────────────────── */}
       {isAdminUser && sellersList.length > 0 && !loading && (
-        <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
+        <View style={[s.dropdownContainer, isPhone && s.dropdownContainerMobile]}>
           <SellerDropdown
             sellers={sellersList}
             selected={selectedSeller}
@@ -889,7 +985,7 @@ export default function AppointmentsScreen({ navigation, route }) {
       ) : (
         <FlatList
           style={s.scrollArea}
-          contentContainerStyle={s.scrollContent}
+          contentContainerStyle={[s.scrollContent, isPhone && s.scrollContentMobile]}
           data={displayedAppointments}
           keyExtractor={(item, index) => item.intorno || `${item.cliente}_${item.data_ora}_${index}`}
           renderItem={renderAppointmentItem}
@@ -927,7 +1023,7 @@ export default function AppointmentsScreen({ navigation, route }) {
         onRequestClose={() => setDrawerVisible(false)}
       >
         <View style={s.drawerOverlay}>
-          <View style={[s.leftDrawerContainer, { width: 320 }]}>
+          <View style={[s.leftDrawerContainer, { width: Math.min(320, Math.round(winWidth * 0.85)) }]}>
             <View style={s.drawerHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Text style={{ fontSize: 20 }}>⚙️</Text>
@@ -1111,7 +1207,7 @@ export default function AppointmentsScreen({ navigation, route }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -1123,7 +1219,7 @@ const s = StyleSheet.create({
   },
   topBar: {
     backgroundColor: '#161822',
-    paddingTop: Platform.OS === 'ios' ? 55 : 25,
+    paddingTop: Platform.OS === 'web' ? 14 : 12,
     paddingBottom: 14,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
@@ -1131,19 +1227,68 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 4,
   },
+  topBarMobile: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  topBarLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  backBtn: {
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    flexShrink: 0,
+  },
+  backBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
   logo: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1.5,
     borderColor: '#E53935',
     overflow: 'hidden',
+    flexShrink: 0,
+  },
+  logoMobile: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+  },
+  headerTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerTitle: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+  headerSubTitle: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 1,
   },
   topBarSub: {
     color: T.textSecondary,
@@ -1155,15 +1300,34 @@ const s = StyleSheet.create({
   statsChip: {
     backgroundColor: T.amberLight,
     borderWidth: 1,
-    borderColor: 'rgba(255,193,7,0.2)',
+    borderColor: 'rgba(255,193,7,0.28)',
     borderRadius: 20,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 6,
+    flexShrink: 0,
+  },
+  statsChipMobile: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
   },
   statsChipText: {
     color: T.yellow,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
+  },
+  statsChipTextMobile: {
+    fontSize: 12,
+  },
+  dropdownContainer: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    width: '100%',
+    maxWidth: 960,
+    alignSelf: 'center',
+  },
+  dropdownContainerMobile: {
+    paddingHorizontal: 12,
+    paddingTop: 10,
   },
   scrollArea: {
     flex: 1,
@@ -1171,6 +1335,14 @@ const s = StyleSheet.create({
   scrollContent: {
     padding: 16,
     paddingBottom: 100,
+    width: '100%',
+    maxWidth: 960,
+    alignSelf: 'center',
+  },
+  scrollContentMobile: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 90,
   },
 
   // Loading
@@ -1236,7 +1408,116 @@ const s = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // Line Item Layout
+  // Mobile Card Layout (phones < 640px)
+  mobileCard: {
+    backgroundColor: T.surface,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  mobileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingBottom: 9,
+    marginBottom: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.07)',
+  },
+  mobileDateTimeGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    flexShrink: 1,
+  },
+  mobileDatePill: {
+    backgroundColor: 'rgba(255,193,7,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,193,7,0.25)',
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  mobileDatePillText: {
+    color: T.yellow,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  mobileTimePill: {
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  mobileTimePillText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  mobileMetaRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 0,
+  },
+  mobileBody: {
+    width: '100%',
+  },
+  mobileClientText: {
+    color: T.textPrimary,
+    fontSize: 15,
+    fontWeight: '800',
+    lineHeight: 20,
+    marginBottom: 4,
+  },
+  mobilePlaceText: {
+    color: '#CBD5E1',
+    fontSize: 12.5,
+    fontWeight: '500',
+    lineHeight: 17,
+  },
+  mobileSeeNoteBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 7,
+    backgroundColor: 'rgba(255,193,7,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,193,7,0.28)',
+  },
+  mobileSeeNoteText: {
+    color: T.yellow,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  mobileNoteExpandedBox: {
+    marginTop: 8,
+    padding: 9,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  mobileFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.06)',
+  },
+
+  // Line Item Layout (tablet/desktop >= 640px)
   lineItem: {
     flexDirection: 'row',
     backgroundColor: T.surface,
@@ -1273,6 +1554,7 @@ const s = StyleSheet.create({
   },
   mainBlock: {
     flex: 1,
+    minWidth: 0,
     paddingHorizontal: 12,
   },
   timeRow: {

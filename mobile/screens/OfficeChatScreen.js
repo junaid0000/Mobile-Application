@@ -10,15 +10,15 @@ import {
   Platform,
   ActivityIndicator,
   Image,
-  SafeAreaView,
   StatusBar,
   Alert,
   Switch,
   ScrollView,
-  Modal
+  Modal,
+  useWindowDimensions,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BASE_URL } from '../config/apiConfig';
 import { safeGoBack } from '../utils/safeNav';
 
@@ -26,6 +26,8 @@ const API_URL = `${BASE_URL}/api`;
 
 export default function OfficeChatScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
+  const { width: winWidth } = useWindowDimensions();
+  const isPhone = winWidth < 600;
   const { user, token } = route?.params || {};
 
   const [chatMode, setChatMode] = useState('group'); // 'group' | 'private'
@@ -35,7 +37,7 @@ export default function OfficeChatScreen({ navigation, route }) {
   const [chatEnabled, setChatEnabled] = useState(true);
   const [replyingTo, setReplyingTo] = useState(null);
   const [editingMessage, setEditingMessage] = useState(null); // Message object being edited
-  
+
   // Private chat & notification states
   const [staffUsers, setStaffUsers] = useState([]);
   const [selectedRecipient, setSelectedRecipient] = useState(null);
@@ -261,7 +263,7 @@ export default function OfficeChatScreen({ navigation, route }) {
       let promptText = "Opzioni:\n'R' = Rispondi";
       if (isMe) promptText += "\n'M' = Modifica";
       if (isMe || isAdmin) promptText += "\n'E' = Elimina";
-      
+
       const action = window.prompt(promptText);
       if (action?.toUpperCase() === 'R') { setEditingMessage(null); setReplyingTo(item); }
       if (action?.toUpperCase() === 'M' && isMe) {
@@ -295,7 +297,7 @@ export default function OfficeChatScreen({ navigation, route }) {
       : (isPrivate ? styles.theirPrivateMessage : styles.theirGroupMessage);
 
     return (
-      <TouchableOpacity 
+      <TouchableOpacity
         style={[styles.messageBubble, bubbleStyle]}
         onLongPress={() => handleLongPress(item)}
         activeOpacity={0.8}
@@ -310,7 +312,7 @@ export default function OfficeChatScreen({ navigation, route }) {
           </View>
         )}
         <Text style={isMe ? styles.myMessageText : styles.theirMessageText}>{item.message_text}</Text>
-        
+
         <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', marginTop: 4, gap: 4 }}>
           {isEdited && (
             <Text style={{ fontSize: 10, color: '#aaa', fontStyle: 'italic' }}>(Modificato)</Text>
@@ -330,25 +332,25 @@ export default function OfficeChatScreen({ navigation, route }) {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       {/* Top Bar */}
-      <View style={styles.topBar}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <View style={[styles.topBar, isPhone && { paddingHorizontal: 12, paddingVertical: 10, gap: 8 }]}>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
           <TouchableOpacity
             onPress={() => safeGoBack(navigation, route?.params)}
-            style={styles.backBtn}
+            style={[styles.backBtn, isPhone && { marginRight: 8, paddingHorizontal: 9 }]}
           >
             <Text style={styles.backBtnText}>◀</Text>
           </TouchableOpacity>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Image
               source={require('../assets/images/logo.png')}
-              style={styles.logo}
+              style={[styles.logo, isPhone && { width: 32, height: 32, borderRadius: 16 }]}
               resizeMode="contain"
             />
-            <View>
-              <Text style={{ color: '#FFF', fontSize: 15, fontWeight: 'bold' }}>Rossomandi</Text>
-              <Text style={[styles.topBarSub, chatMode === 'private' && { color: '#2ED573' }]}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ color: '#FFF', fontSize: 15, fontWeight: 'bold' }} numberOfLines={1}>Rossomandi</Text>
+              <Text style={[styles.topBarSub, chatMode === 'private' && { color: '#2ED573' }]} numberOfLines={1}>
                 {chatMode === 'group' ? 'Chat Ufficio (Gruppo)' : `Chat Privata con ${selectedRecipient ? selectedRecipient.name : '...'}`}
               </Text>
             </View>
@@ -356,7 +358,7 @@ export default function OfficeChatScreen({ navigation, route }) {
         </View>
 
         {user?.role === 'admin' && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             <Text style={{ color: '#aaa', fontSize: 12 }}>{chatEnabled ? 'ON' : 'OFF'}</Text>
             <Switch
               value={chatEnabled}
@@ -441,7 +443,7 @@ export default function OfficeChatScreen({ navigation, route }) {
                 const isSelected = selectedRecipient?.id === u.id;
                 const unreadCount = unreadCounts[u.id] || 0;
                 const label = u.venditore_code ? `${u.name} (${u.venditore_code})` : `${u.name} (${u.role})`;
-                
+
                 return (
                   <TouchableOpacity
                     key={u.id.toString()}

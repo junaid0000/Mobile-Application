@@ -11,7 +11,7 @@ import {
   Image,
   KeyboardAvoidingView,
   ScrollView,
-  Dimensions,
+  useWindowDimensions,
   Linking,
   Modal,
 } from 'react-native';
@@ -21,9 +21,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { BASE_URL } from '../config/apiConfig';
 
-const { width, height } = Dimensions.get('window');
-
 export default function LoginScreen({ navigation }) {
+  const { width: winWidth } = useWindowDimensions();
+  const logoSize = Math.min(Math.round(winWidth * 0.42), 170);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -148,7 +148,7 @@ export default function LoginScreen({ navigation }) {
           <View style={styles.header}>
             <Image
               source={require('../assets/images/logo.png')}
-              style={styles.logo}
+              style={[styles.logo, { width: logoSize, height: logoSize, borderRadius: logoSize / 2 }]}
               resizeMode="contain"
             />
             <Text style={styles.subtitle}>Rossomandi Auto SRL</Text>
@@ -280,9 +280,6 @@ const styles = StyleSheet.create({
     marginBottom: 48,
   },
   logo: {
-    width: Math.min(width * 0.45, 180),
-    height: Math.min(width * 0.45, 180),
-    borderRadius: Math.min(width * 0.225, 90),
     overflow: 'hidden',
     marginBottom: 16,
     borderWidth: 2,

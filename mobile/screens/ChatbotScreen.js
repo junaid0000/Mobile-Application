@@ -9,10 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  Dimensions,
 } from 'react-native';
-
-const { width } = Dimensions.get('window');
 
 // ─── Smart keyword-based auto-response engine ────────────────────────────────
 const RESPONSES = [
@@ -397,7 +394,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   bubble: {
-    maxWidth: width * 0.72,
+    maxWidth: '78%',
     borderRadius: 18,
     padding: 14,
     shadowColor: '#000',

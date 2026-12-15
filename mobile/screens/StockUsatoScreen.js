@@ -12,6 +12,7 @@ import {
   Platform,
   RefreshControl,
   Linking,
+  useWindowDimensions,
 } from 'react-native';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -38,6 +39,9 @@ const T = {
 };
 
 export default function StockUsatoScreen({ navigation, route }) {
+  const { width: winWidth } = useWindowDimensions();
+  const isPhone = winWidth < 600;
+  const isCompact = winWidth < 380;
   const { user, token: paramToken, isGuest } = route?.params || {};
   const [stock, setStock] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -170,70 +174,122 @@ export default function StockUsatoScreen({ navigation, route }) {
   };
 
   // ─── Professional 3-Column Table Row Item ──────────────────────────────────
-  const renderTableRow = ({ item, index }) => (
-    <TouchableOpacity
-      style={[
-        s.tableRow,
-        index % 2 === 1 ? s.tableRowOdd : s.tableRowEven,
-        item.pronta && s.tableRowProntaBorder
-      ]}
-      activeOpacity={0.7}
-      onPress={() => !isGuest && setSelectedCar(item)}
-    >
-      {/* Col 0: Index Number */}
-      <View style={s.colIndex}>
-        <Text style={s.indexText}>#{index + 1}</Text>
-      </View>
+  const renderTableRow = ({ item, index }) => {
+    if (isPhone) {
+      return (
+        <TouchableOpacity
+          style={[
+            s.mobileStockCard,
+            item.pronta && s.tableRowProntaBorder,
+          ]}
+          activeOpacity={0.75}
+          onPress={() => !isGuest && setSelectedCar(item)}
+        >
+          <View style={s.mobileStockTopRow}>
+            <View style={s.mobileStockLeftMeta}>
+              <Text style={s.indexText}>#{index + 1}</Text>
+              <View style={s.marcaPill}>
+                <Text style={s.marcaText} numberOfLines={1}>{item.marca || 'GENERICO'}</Text>
+              </View>
+            </View>
+            {item.pronta ? (
+              <View style={s.prontaBadgeGreen}>
+                <Text style={s.prontaCheckIcon}>☑</Text>
+                <Text style={s.prontaTextGreen}>PRONTA</Text>
+              </View>
+            ) : (
+              <View style={s.prontaBadgeAmber}>
+                <Text style={s.prontaBoxIcon}>☐</Text>
+                <Text style={s.prontaTextAmber}>IN PREP</Text>
+              </View>
+            )}
+          </View>
+          <Text style={s.mobileStockVersione} numberOfLines={2}>
+            {item.versione || 'Versione non specificata'}
+          </Text>
+          {(item.carburante || item.km) ? (
+            <View style={s.mobileStockSubRow}>
+              {item.carburante ? (
+                <Text style={s.mobileStockSubChip} numberOfLines={1}>⛽ {item.carburante}</Text>
+              ) : null}
+              {item.km ? (
+                <Text style={s.mobileStockSubChip} numberOfLines={1}>🛣️ {formatKm(item.km)}</Text>
+              ) : null}
+            </View>
+          ) : null}
+        </TouchableOpacity>
+      );
+    }
 
-      {/* Col 1: MARCA */}
-      <View style={s.colMarca}>
-        <View style={s.marcaPill}>
-          <Text style={s.marcaText} numberOfLines={1}>{item.marca || 'GENERICO'}</Text>
+    return (
+      <TouchableOpacity
+        style={[
+          s.tableRow,
+          index % 2 === 1 ? s.tableRowOdd : s.tableRowEven,
+          item.pronta && s.tableRowProntaBorder
+        ]}
+        activeOpacity={0.7}
+        onPress={() => !isGuest && setSelectedCar(item)}
+      >
+        {/* Col 0: Index Number */}
+        <View style={s.colIndex}>
+          <Text style={s.indexText}>#{index + 1}</Text>
         </View>
-      </View>
 
-      {/* Col 2: VERSIONE */}
-      <View style={s.colVersione}>
-        <Text style={s.versioneText} numberOfLines={2}>
-          {item.versione || 'Versione non specificata'}
-        </Text>
-      </View>
+        {/* Col 1: MARCA */}
+        <View style={s.colMarca}>
+          <View style={s.marcaPill}>
+            <Text style={s.marcaText} numberOfLines={1}>{item.marca || 'GENERICO'}</Text>
+          </View>
+        </View>
 
-      {/* Col 3: PRONTA Column (Checkbox / Status Badge) */}
-      <View style={s.colPronta}>
-        {item.pronta ? (
-          <View style={s.prontaBadgeGreen}>
-            <Text style={s.prontaCheckIcon}>☑</Text>
-            <Text style={s.prontaTextGreen}>PRONTA</Text>
-          </View>
-        ) : (
-          <View style={s.prontaBadgeAmber}>
-            <Text style={s.prontaBoxIcon}>☐</Text>
-            <Text style={s.prontaTextAmber}>IN PREP</Text>
-          </View>
-        )}
-      </View>
-    </TouchableOpacity>
-  );
+        {/* Col 2: VERSIONE */}
+        <View style={s.colVersione}>
+          <Text style={s.versioneText} numberOfLines={2}>
+            {item.versione || 'Versione non specificata'}
+          </Text>
+        </View>
+
+        {/* Col 3: PRONTA Column (Checkbox / Status Badge) */}
+        <View style={s.colPronta}>
+          {item.pronta ? (
+            <View style={s.prontaBadgeGreen}>
+              <Text style={s.prontaCheckIcon}>☑</Text>
+              <Text style={s.prontaTextGreen}>PRONTA</Text>
+            </View>
+          ) : (
+            <View style={s.prontaBadgeAmber}>
+              <Text style={s.prontaBoxIcon}>☐</Text>
+              <Text style={s.prontaTextAmber}>IN PREP</Text>
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <SafeAreaView style={s.container} edges={['top', 'bottom']}>
       {/* Top Navigation Header */}
-      <View style={s.topBar}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <View style={[s.topBar, isPhone && { paddingHorizontal: 12, paddingVertical: 10, gap: 8 }]}>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
           <TouchableOpacity
             onPress={() => safeGoBack(navigation, route?.params)}
-            style={s.backBtn}
+            style={[s.backBtn, isPhone && { marginRight: 8, paddingHorizontal: 9, paddingVertical: 6 }]}
           >
-            <Text style={s.backBtnText}>◀ Indietro</Text>
+            <Text style={[s.backBtnText, isCompact && { fontSize: 12 }]}>
+              {isCompact ? '◀' : '◀ Indietro'}
+            </Text>
           </TouchableOpacity>
-          <View>
-            <Text style={s.topBarTitle}>Stock Usato</Text>
-            <Text style={s.topBarSub}>Catalogo Veicoli Rossomandi</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[s.topBarTitle, isPhone && { fontSize: 16 }]} numberOfLines={1}>Stock Usato</Text>
+            <Text style={s.topBarSub} numberOfLines={1}>Catalogo Veicoli Rossomandi</Text>
           </View>
         </View>
-        <View style={s.statsChip}>
-          <Text style={s.statsChipText}>📊 {filteredStock.length} Auto</Text>
+        <View style={[s.statsChip, { flexShrink: 0 }, isPhone && { paddingHorizontal: 9, paddingVertical: 5 }]}>
+          <Text style={[s.statsChipText, isPhone && { fontSize: 12 }]} numberOfLines={1}>
+            📊 {filteredStock.length}{isCompact ? '' : ' Auto'}
+          </Text>
         </View>
       </View>
 
@@ -310,21 +366,23 @@ export default function StockUsatoScreen({ navigation, route }) {
         </ScrollView>
       </View>
 
-      {/* 3-Column Professional Table Header */}
-      <View style={s.tableHeaderRow}>
-        <View style={s.colIndex}>
-          <Text style={s.tableHeaderTitle}>#</Text>
+      {/* 3-Column Professional Table Header (Tablet / Desktop only) */}
+      {!isPhone && (
+        <View style={s.tableHeaderRow}>
+          <View style={s.colIndex}>
+            <Text style={s.tableHeaderTitle}>#</Text>
+          </View>
+          <View style={s.colMarca}>
+            <Text style={s.tableHeaderTitle}>MARCA</Text>
+          </View>
+          <View style={s.colVersione}>
+            <Text style={s.tableHeaderTitle}>VERSIONE</Text>
+          </View>
+          <View style={s.colPronta}>
+            <Text style={[s.tableHeaderTitle, { textAlign: 'center' }]}>PRONTA</Text>
+          </View>
         </View>
-        <View style={s.colMarca}>
-          <Text style={s.tableHeaderTitle}>MARCA</Text>
-        </View>
-        <View style={s.colVersione}>
-          <Text style={s.tableHeaderTitle}>VERSIONE</Text>
-        </View>
-        <View style={s.colPronta}>
-          <Text style={[s.tableHeaderTitle, { textAlign: 'center' }]}>PRONTA</Text>
-        </View>
-      </View>
+      )}
 
       {/* Vehicles Table List */}
       {loading ? (
@@ -366,7 +424,7 @@ export default function StockUsatoScreen({ navigation, route }) {
               <ScrollView showsVerticalScrollIndicator={false}>
                 {/* Modal Header */}
                 <View style={s.modalHeader}>
-                  <View>
+                  <View style={{ flex: 1, minWidth: 0, paddingRight: 10 }}>
                     <View style={s.modalMarcaTag}>
                       <Text style={s.modalMarcaTagText}>{selectedCar.marca}</Text>
                     </View>
@@ -613,6 +671,48 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
 
+  // ─── Mobile Stock Card Styles (phones < 600px) ─────────────────────────────
+  mobileStockCard: {
+    backgroundColor: T.surface,
+    marginHorizontal: 10,
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  mobileStockTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 6,
+  },
+  mobileStockLeftMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  mobileStockVersione: {
+    color: T.textPrimary,
+    fontSize: 13.5,
+    fontWeight: '700',
+    lineHeight: 18,
+  },
+  mobileStockSubRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 6,
+  },
+  mobileStockSubChip: {
+    color: T.textSecondary,
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+
   // ─── Table Row Item Styles ─────────────────────────────────────────────────
   tableRow: {
     flexDirection: 'row',
@@ -753,7 +853,6 @@ const s = StyleSheet.create({
     color: T.textPrimary,
     fontSize: 17,
     fontWeight: 'bold',
-    maxWidth: 260,
   },
   closeBtnModal: {
     backgroundColor: T.surfaceAlt,
@@ -764,6 +863,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: T.border,
+    flexShrink: 0,
   },
   closeTextModal: {
     color: T.textSecondary,
@@ -794,6 +894,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255,255,255,0.05)',
@@ -802,11 +903,14 @@ const s = StyleSheet.create({
     color: T.textSecondary,
     fontSize: 13,
     fontWeight: '500',
+    flexShrink: 0,
   },
   detailValue: {
     color: T.textPrimary,
     fontSize: 13,
     fontWeight: '600',
+    flexShrink: 1,
+    textAlign: 'right',
   },
   detailValueBadge: {
     backgroundColor: 'rgba(255,255,255,0.1)',

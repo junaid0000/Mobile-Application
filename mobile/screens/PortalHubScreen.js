@@ -141,20 +141,40 @@ export default function PortalHubScreen({ navigation, route }) {
       <AnimatedOrb color="#9333EA" size={200} top={SH * 0.65} left={-30} delay={1200} />
 
       {/* Top Header Bar */}
-      <View style={styles.topBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => safeGoBack(navigation, route?.params)} activeOpacity={0.8}>
-          <Text style={styles.backIcon}>{"\u2039"}</Text>
-          <Text style={styles.backText}>Dashboard</Text>
+      <View style={[styles.topBar, SW < 520 && { paddingHorizontal: 10, paddingVertical: 10, gap: 6 }]}>
+        <TouchableOpacity
+          style={[styles.backBtn, SW < 520 && { paddingHorizontal: 9, paddingVertical: 6 }]}
+          onPress={() => safeGoBack(navigation, route?.params)}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.backIcon, SW < 520 && { fontSize: 16, marginRight: 4 }]}>{"\u2039"}</Text>
+          <Text style={[styles.backText, SW < 520 && { fontSize: 12 }]} numberOfLines={1}>
+            {SW < 390 ? "Home" : "Dashboard"}
+          </Text>
         </TouchableOpacity>
 
-        <View style={styles.topBarCenter}>
-          <View style={styles.topBarLogo}><Text style={styles.topBarLogoText}>R</Text></View>
-          <Text style={styles.topBarBrand}>ROSSOMANDI</Text>
+        <View style={[styles.topBarCenter, { flexShrink: 1, minWidth: 0 }, SW < 520 && { gap: 5 }]}>
+          {SW >= 370 && (
+            <View style={[styles.topBarLogo, SW < 520 && { width: 24, height: 24, borderRadius: 6 }]}>
+              <Text style={[styles.topBarLogoText, SW < 520 && { fontSize: 12 }]}>R</Text>
+            </View>
+          )}
+          <Text
+            style={[
+              styles.topBarBrand,
+              SW < 520 && { fontSize: 12, letterSpacing: 0.8 },
+            ]}
+            numberOfLines={1}
+          >
+            ROSSOMANDI
+          </Text>
         </View>
 
-        <View style={styles.userPill}>
+        <View style={[styles.userPill, { flexShrink: 0 }, SW < 520 && { paddingHorizontal: 8, paddingVertical: 5, gap: 4 }]}>
           <View style={[styles.userDot, { backgroundColor: isAdmin ? "#F59E0B" : (user?.role === "external" ? "#A855F7" : "#00E5FF") }]} />
-          <Text style={styles.userPillText}>{isAdmin ? "Admin" : (user?.role === "external" ? "Esterno" : "Venditore")}</Text>
+          <Text style={[styles.userPillText, SW < 520 && { fontSize: 11 }]} numberOfLines={1}>
+            {isAdmin ? "Admin" : (user?.role === "external" ? "Esterno" : "Venditore")}
+          </Text>
         </View>
       </View>
 
