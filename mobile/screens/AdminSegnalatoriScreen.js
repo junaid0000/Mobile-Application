@@ -426,17 +426,12 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
           </TouchableOpacity>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text
-              style={[styles.headerTitle, isPhone && { fontSize: 15 }]}
-              numberOfLines={2}
+              style={[styles.headerTitle, isPhone && { fontSize: 16 }]}
+              numberOfLines={1}
             >
               {viewMode === 'clients'
-                ? 'Avanzamento Clienti • Tutti i Segnalatori'
+                ? 'Avanzamento Clienti'
                 : 'Registro Segnalatori'}
-            </Text>
-            <Text style={styles.headerSubtitle} numberOfLines={2}>
-              {viewMode === 'clients'
-                ? 'Panoramica unica di tutti i clienti segnalati con avanzamento e codice segnalatore'
-                : 'Sincronizzato in tempo reale con Access (Tabella Segnalatori)'}
             </Text>
           </View>
         </View>
@@ -796,38 +791,137 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
                 )}
               </View>
 
-              <View style={styles.filterTabsGroup}>
+              <View style={[styles.filterTabsGroup, isPhone && { width: '100%' }]}>
                 <TouchableOpacity
-                  style={[styles.filterTab, filterMode === 'all' && styles.filterTabActive]}
+                  style={[styles.filterTab, filterMode === 'all' && styles.filterTabActive, isPhone && { flex: 1, paddingHorizontal: 6, alignItems: 'center' }]}
                   onPress={() => setFilterMode('all')}
                 >
-                  <Text style={[styles.filterTabText, filterMode === 'all' && styles.filterTabTextActive]}>
+                  <Text style={[styles.filterTabText, filterMode === 'all' && styles.filterTabTextActive, isPhone && { fontSize: 11 }]} numberOfLines={1}>
                     Tutti ({list.length})
                   </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.filterTab, filterMode === 'active' && styles.filterTabActive]}
+                  style={[styles.filterTab, filterMode === 'active' && styles.filterTabActive, isPhone && { flex: 1, paddingHorizontal: 6, alignItems: 'center' }]}
                   onPress={() => setFilterMode('active')}
                 >
-                  <Text style={[styles.filterTabText, filterMode === 'active' && styles.filterTabTextActive]}>
+                  <Text style={[styles.filterTabText, filterMode === 'active' && styles.filterTabTextActive, isPhone && { fontSize: 11 }]} numberOfLines={1}>
                     ✓ Attivi ({activeCount})
                   </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.filterTab, filterMode === 'logged' && styles.filterTabActive]}
+                  style={[styles.filterTab, filterMode === 'logged' && styles.filterTabActive, isPhone && { flex: 1, paddingHorizontal: 6, alignItems: 'center' }]}
                   onPress={() => setFilterMode('logged')}
                 >
-                  <Text style={[styles.filterTabText, filterMode === 'logged' && styles.filterTabTextActive]}>
-                    📱 Entrati in App ({loggedCount})
+                  <Text style={[styles.filterTabText, filterMode === 'logged' && styles.filterTabTextActive, isPhone && { fontSize: 11 }]} numberOfLines={1}>
+                    📱 Online ({loggedCount})
                   </Text>
                 </TouchableOpacity>
               </View>
             </View>
           </View>
 
-          {/* ── Main Excel-Style Data Table ── */}
+          {/* ── Main View: Clean Mobile Cards on Phones, Excel Table on Tablet/Desktop ── */}
+          {isPhone ? (
+            <View style={{ flex: 1, paddingHorizontal: 10, paddingTop: 10 }}>
+              {loading ? (
+                <View style={styles.centerBox}>
+                  <ActivityIndicator size="large" color="#38BDF8" />
+                </View>
+              ) : filteredList.length === 0 ? (
+                <View style={styles.centerBox}>
+                  <Text style={styles.emptyText}>Nessun segnalatore trovato per i filtri selezionati.</Text>
+                </View>
+              ) : (
+                <ScrollView
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ gap: 8, paddingBottom: 24 }}
+                  refreshControl={
+                    <RefreshControl
+                      refreshing={refreshing}
+                      onRefresh={() => {
+                        setRefreshing(true);
+                        fetchSegnalatori(false);
+                      }}
+                      tintColor="#38BDF8"
+                    />
+                  }
+                >
+                  {filteredList.map((item) => {
+                    const hasLoggedIn = Boolean(item.last_login_at);
+                    const loginDateStr = hasLoggedIn
+                      ? new Date(item.last_login_at).toLocaleDateString('it-IT', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : null;
+
+                    return (
+                      <TouchableOpacity
+                        key={String(item.codice)}
+                        style={styles.mobileSegCard}
+                        activeOpacity={0.78}
+                        onPress={() => handleOpenRow(item)}
+                      >
+                        <View style={styles.mobileSegTop}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0 }}>
+                            <View style={styles.codeChip}>
+                              <Text style={styles.codeChipText}>{item.full_code}</Text>
+                            </View>
+                            <Text style={styles.mobileSegName} numberOfLines={1}>
+                              {item.cognome_nome}
+                            </Text>
+                          </View>
+
+                          <View style={styles.actionQrBtn}>
+                            <Text style={styles.actionQrBtnText}>QR →</Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.mobileSegMetaRow}>
+                          <View style={[styles.statusDotBadge, item.attivo ? styles.statusActiveBg : styles.statusInactiveBg]}>
+                            <View style={[styles.statusDot, { backgroundColor: item.attivo ? '#10B981' : '#64748B' }]} />
+                            <Text style={[styles.statusBadgeLabel, { color: item.attivo ? '#34D399' : '#94A3B8' }]}>
+                              {item.attivo ? 'Attivo' : 'Inattivo'}
+                            </Text>
+                          </View>
+
+                          <Text style={[styles.cellMoneyText, Number(item.tariffa_provv) > 0 && { color: '#FBBF24' }]}>
+                            € {Number(item.tariffa_provv || 0)}
+                          </Text>
+
+                          {item.data_attivazione ? (
+                            <Text style={styles.cellNormalText}>📅 {item.data_attivazione}</Text>
+                          ) : null}
+
+                          {hasLoggedIn && (
+                            <View style={styles.onlineBadge}>
+                              <Text style={styles.onlineBadgeText}>● {loginDateStr}</Text>
+                            </View>
+                          )}
+                        </View>
+
+                        {(item.telefono || item.email) ? (
+                          <View style={styles.mobileSegContactRow}>
+                            {item.telefono ? (
+                              <Text style={styles.cellNormalText} numberOfLines={1}>📞 {item.telefono}</Text>
+                            ) : null}
+                            {item.email ? (
+                              <Text style={styles.cellEmailText} numberOfLines={1}>✉️ {item.email}</Text>
+                            ) : null}
+                          </View>
+                        ) : null}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+          ) : (
           <View style={styles.tableWrapperOuter}>
             <View style={styles.tableContainer}>
               {/* Sticky Table Header Row */}
@@ -1006,6 +1100,7 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
               </ScrollView>
             </View>
           </View>
+          )}
         </>
       )}
     </SafeAreaView>
@@ -1858,5 +1953,41 @@ const styles = StyleSheet.create({
   },
   segGroupClientsBody: {
     backgroundColor: '#FFFFFF',
+  },
+
+  // ── Clean Mobile Segnalatori Cards ──
+  mobileSegCard: {
+    backgroundColor: '#111827',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    gap: 6,
+  },
+  mobileSegTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  mobileSegName: {
+    color: '#F8FAFC',
+    fontSize: 13.5,
+    fontWeight: '800',
+    flex: 1,
+  },
+  mobileSegMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  mobileSegContactRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    paddingTop: 5,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.06)',
   },
 });

@@ -315,7 +315,6 @@ export default function PortalListScreen({ navigation, route }) {
           </View>
 
           <Text style={styles.headerTitleMobile}>Portale Preventivi Esterni</Text>
-          <Text style={styles.headerSubtitle}>tabPreventiviEsterni • Dati Live Access</Text>
         </View>
       ) : (
         <View style={styles.header}>
@@ -329,7 +328,6 @@ export default function PortalListScreen({ navigation, route }) {
           </TouchableOpacity>
           <View style={{ flex: 1, alignItems: 'center' }}>
             <Text style={styles.headerTitle}>Portale Preventivi Esterni</Text>
-            <Text style={styles.headerSubtitle}>tabPreventiviEsterni • Vista Foglio Excel / Access</Text>
           </View>
           <TouchableOpacity style={styles.refreshButton} onPress={onRefresh} activeOpacity={0.8}>
             <Text style={styles.refreshButtonIcon}>🔄</Text>
