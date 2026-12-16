@@ -2974,27 +2974,15 @@ app.get('/api/segnalatori/history/:code', async (req, res) => {
     const numMatch = cleanCode.match(/\d+/);
     const numCode = numMatch ? parseInt(numMatch[0], 10) : -1;
 
-    // 1. Fetch QR requests submitted by clients for this Segnalatore
-    const qrRes = await db.query(
-      'SELECT * FROM segnalatori_clienti_history WHERE UPPER(segnalatore_code) = $1 ORDER BY created_at DESC',
-      [cleanCode]
-    );
-
-    // 2. Fetch Access TrackingSegnalatori rows for this Segnalatore (matching numeric Segnalatore e.g. 9 for 9V or 20 for 20C)
+    // 1. Fetch ONLY official Access TrackingSegnalatori rows entered by BDC for this Segnalatore
     const trackRes = await db.query(
       'SELECT * FROM tracking_segnalatori_access WHERE segnalatore_num = $1 ORDER BY indice DESC',
       [numCode]
     );
 
-    // Build combined per-client progress list (official Access rows first)
     const resultList = [];
-    const accessClientNames = [];
-
     for (const row of trackRes.rows) {
       const clientName = String(row.cliente || 'Cliente').trim();
-      if (clientName && clientName.toLowerCase() !== 'cliente') {
-        accessClientNames.push(clientName);
-      }
       const hasPrev = Boolean(row.preventivo_data && String(row.preventivo_data).trim());
       const hasFin = Boolean(row.approvazione_finanziamento && String(row.approvazione_finanziamento).trim());
       const hasCons = Boolean(row.consegne && String(row.consegne).trim());
@@ -3018,45 +3006,6 @@ app.get('/api/segnalatori/history/:code', async (req, res) => {
         progress,
         source: 'access'
       });
-    }
-
-    // Next, check pending yellow QR scan requests:
-    // If BDC already entered this client in Access TrackingSegnalatori, PERMANENTLY delete the temporary QR row!
-    const matchedQrIdsToDelete = [];
-    const seenQrKeys = new Set();
-    for (const qRow of qrRes.rows) {
-      const clientName = String(qRow.client_name || 'Cliente').trim();
-      const matchedInAccess = accessClientNames.some((accName) => clientNamesMatch(accName, clientName));
-      if (matchedInAccess) {
-        matchedQrIdsToDelete.push(qRow.id);
-        continue;
-      }
-      const qKey = normalizeClientNameKeys(clientName).compact || `qr_${qRow.id}`;
-      if (seenQrKeys.has(qKey)) continue;
-      seenQrKeys.add(qKey);
-
-      resultList.push({
-        id: `qr_${qRow.id}`,
-        indice: null,
-        client_name: clientName,
-        client_phone: qRow.client_phone || '',
-        client_email: qRow.client_email || '',
-        message: qRow.message || '',
-        preventivo_data: null,
-        approvazione_finanziamento: null,
-        consegne: null,
-        tariffa_provv: 0,
-        progress: 25,
-        qr_date: qRow.created_at,
-        source: 'qr'
-      });
-    }
-
-    if (matchedQrIdsToDelete.length > 0) {
-      await db.query(
-        'DELETE FROM segnalatori_clienti_history WHERE id = ANY($1::int[])',
-        [matchedQrIdsToDelete]
-      ).catch(() => {});
     }
 
     res.json({ history: resultList });
@@ -3106,30 +3055,19 @@ app.get('/api/segnalatori/admin/all-clients', async (req, res) => {
       return isNaN(parsed) ? 0 : parsed;
     };
 
-    // 2. Fetch all Access TrackingSegnalatori rows
+    // 2. Fetch ONLY official Access TrackingSegnalatori rows entered by BDC
+    // (Clients are only counted/shown once BDC adds them in Access TrackingSegnalatori)
     const trackRes = await db.query(
       'SELECT * FROM tracking_segnalatori_access ORDER BY indice DESC'
     );
 
-    // 3. Fetch all QR scan requests from segnalatori_clienti_history
-    const qrRes = await db.query(
-      'SELECT * FROM segnalatori_clienti_history ORDER BY created_at DESC'
-    );
-
     const allRows = [];
-    const accessNamesBySeg = new Map();
-
     for (const row of trackRes.rows) {
       const clientName = String(row.cliente || 'Cliente').trim();
       const segNum = parseInt(row.segnalatore_num, 10);
       const segInfo = !isNaN(segNum) ? segByNum.get(segNum) : null;
       const segCode = segInfo ? segInfo.full_code : (isNaN(segNum) ? '-' : String(segNum));
       const segName = segInfo ? segInfo.cognome_nome : `Segnalatore #${segCode}`;
-
-      if (!isNaN(segNum) && clientName && clientName.toLowerCase() !== 'cliente') {
-        if (!accessNamesBySeg.has(segNum)) accessNamesBySeg.set(segNum, []);
-        accessNamesBySeg.get(segNum).push(clientName);
-      }
 
       const hasPrev = Boolean(row.preventivo_data && String(row.preventivo_data).trim());
       const hasFin = Boolean(row.approvazione_finanziamento && String(row.approvazione_finanziamento).trim());
@@ -3166,59 +3104,6 @@ app.get('/api/segnalatori/admin/all-clients', async (req, res) => {
         sort_ts: latestDateMs || 0,
         sort_indice: parseInt(row.indice, 10) || 0
       });
-    }
-
-    const matchedQrIdsToDelete = [];
-    const seenQrKeys = new Set();
-    for (const qRow of qrRes.rows) {
-      const clientName = String(qRow.client_name || 'Cliente').trim();
-      const rawCode = String(qRow.segnalatore_code || '').trim().toUpperCase();
-      const numMatch = rawCode.match(/\d+/);
-      const segNum = numMatch ? parseInt(numMatch[0], 10) : -1;
-      const segInfo = segByCode.get(rawCode) || (!isNaN(segNum) ? segByNum.get(segNum) : null);
-      const segCode = segInfo ? segInfo.full_code : (rawCode || '-');
-      const segName = segInfo ? segInfo.cognome_nome : (String(qRow.segnalatore_name || '').trim() || `Segnalatore ${segCode}`);
-      const qrTs = qRow.created_at ? new Date(qRow.created_at).getTime() : 0;
-
-      const accNames = accessNamesBySeg.get(segNum) || [];
-      const matchedInAccess = accNames.some((accName) => clientNamesMatch(accName, clientName));
-      if (matchedInAccess) {
-        // BDC has entered this client in Access TrackingSegnalatori -> permanently delete temporary yellow QR row!
-        matchedQrIdsToDelete.push(qRow.id);
-        continue;
-      }
-
-      const qKey = `${segNum}_${normalizeClientNameKeys(clientName).compact || qRow.id}`;
-      if (seenQrKeys.has(qKey)) continue;
-      seenQrKeys.add(qKey);
-
-      allRows.push({
-        id: `qr_${qRow.id}`,
-        indice: null,
-        client_name: clientName,
-        client_phone: qRow.client_phone || '',
-        client_email: qRow.client_email || '',
-        message: qRow.message || '',
-        preventivo_data: null,
-        approvazione_finanziamento: null,
-        consegne: null,
-        tariffa_provv: 0,
-        progress: 25,
-        qr_date: qRow.created_at,
-        source: 'qr',
-        segnalatore_code: segCode,
-        segnalatore_name: segName,
-        segnalatore_num: segNum >= 0 ? segNum : null,
-        sort_ts: qrTs,
-        sort_indice: 0
-      });
-    }
-
-    if (matchedQrIdsToDelete.length > 0) {
-      await db.query(
-        'DELETE FROM segnalatori_clienti_history WHERE id = ANY($1::int[])',
-        [matchedQrIdsToDelete]
-      ).catch(() => {});
     }
 
     // Sort newest first (by latest activity/registration date, then by highest pratica indice)
