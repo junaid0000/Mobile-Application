@@ -181,7 +181,7 @@ export default function SellerDashboard({ navigation, route }) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.bannerContainer}>
-          <Image 
+          <Image
             source={require('../assets/images/banner.png')}
             style={styles.bannerImage}
             resizeMode="contain"
@@ -190,85 +190,85 @@ export default function SellerDashboard({ navigation, route }) {
 
         <View style={styles.centeredContainer}>
           <Text style={styles.middleWelcomeTitle}>{t.welcome}</Text>
-        <Text style={styles.subWelcomeText}>{t.subWelcome}</Text>
+          <Text style={styles.subWelcomeText}>{t.subWelcome}</Text>
 
-        <View style={[styles.buttonsStack, { maxWidth: isMobile ? '88%' : 320, width: '100%' }]}>
-          {user?.role !== 'external' && (
-            <>
-              {/* Button 1: Appuntamenti */}
-              <TouchableOpacity
-                style={styles.clay3DButton}
-                activeOpacity={0.85}
-                onPress={() => navigation.navigate('Appointments', { user, token })}
-              >
-                <View style={styles.clayButtonInner}>
-                  <Text style={styles.clayButtonEmoji}>📅</Text>
-                  <Text style={styles.clayButtonText}>{t.appointments}</Text>
-                </View>
-              </TouchableOpacity>
+          <View style={[styles.buttonsStack, { maxWidth: isMobile ? '88%' : 320, width: '100%' }]}>
+            {user?.role !== 'external' && (
+              <>
+                {/* Button 1: Appuntamenti */}
+                <TouchableOpacity
+                  style={styles.clay3DButton}
+                  activeOpacity={0.85}
+                  onPress={() => navigation.navigate('Appointments', { user, token })}
+                >
+                  <View style={styles.clayButtonInner}>
+                    <Text style={styles.clayButtonEmoji}>📅</Text>
+                    <Text style={styles.clayButtonText}>{t.appointments}</Text>
+                  </View>
+                </TouchableOpacity>
 
-              {/* Button 2: Stock Usato */}
-              <TouchableOpacity
-                style={[styles.clay3DButton, { backgroundColor: '#1E293B', borderColor: '#2ED573', borderWidth: 1.5 }]}
-                activeOpacity={0.85}
-                onPress={() => navigation.navigate('StockUsato', { user, token })}
-              >
-                <View style={styles.clayButtonInner}>
-                  <Text style={styles.clayButtonEmoji}>🚗</Text>
-                  <Text style={[styles.clayButtonText, { color: '#2ED573' }]}>Stock Usato</Text>
-                </View>
-              </TouchableOpacity>
-            </>
-          )}
+                {/* Button 2: Stock Usato */}
+                <TouchableOpacity
+                  style={[styles.clay3DButton, { backgroundColor: '#1E293B', borderColor: '#2ED573', borderWidth: 1.5 }]}
+                  activeOpacity={0.85}
+                  onPress={() => navigation.navigate('StockUsato', { user, token })}
+                >
+                  <View style={styles.clayButtonInner}>
+                    <Text style={styles.clayButtonEmoji}>🚗</Text>
+                    <Text style={[styles.clayButtonText, { color: '#2ED573' }]}>Stock Usato</Text>
+                  </View>
+                </TouchableOpacity>
+              </>
+            )}
 
-          {/* Button: Portale */}
-          <TouchableOpacity
-            style={[styles.clay3DButton, { backgroundColor: '#0F172A', borderColor: '#38BDF8', borderWidth: 1.5 }]}
-            activeOpacity={0.85}
-            onPress={() => navigation.navigate('PortalHub', { user, token })}
-          >
-            <View style={styles.clayButtonInner}>
-              <Text style={styles.clayButtonEmoji}>📋</Text>
-              <Text style={[styles.clayButtonText, { color: '#38BDF8' }]}>Portale</Text>
-            </View>
-          </TouchableOpacity>
-
-          {user?.role !== 'external' && (
-            /* Button: Commerciante */
+            {/* Button: Portale */}
             <TouchableOpacity
-              style={[
-                styles.clay3DButton,
-                {
-                  backgroundColor: '#221C12',
-                  borderColor: '#F59E0B',
-                  borderWidth: 1.5,
-                  shadowColor: '#F59E0B',
-                },
-              ]}
+              style={[styles.clay3DButton, { backgroundColor: '#0F172A', borderColor: '#38BDF8', borderWidth: 1.5 }]}
               activeOpacity={0.85}
-              onPress={() => navigation.navigate('Commerciante', { user, token })}
+              onPress={() => navigation.navigate('PortalHub', { user, token })}
             >
               <View style={styles.clayButtonInner}>
-                <Text style={styles.clayButtonEmoji}>🏪</Text>
-                <Text style={[styles.clayButtonText, { color: '#FBBF24' }]}>Commerciante</Text>
+                <Text style={styles.clayButtonEmoji}>📋</Text>
+                <Text style={[styles.clayButtonText, { color: '#38BDF8' }]}>Portale</Text>
               </View>
             </TouchableOpacity>
-          )}
 
-          {user?.role !== 'external' && (
-            /* Button 4: Chat Ufficio */
-            <TouchableOpacity
-              style={[styles.clay3DButton, styles.clay3DButtonDarker]}
-              activeOpacity={0.85}
-              onPress={() => navigation.navigate('OfficeChat', { user, token })}
-            >
-              <View style={styles.clayButtonInner}>
-                <Text style={styles.clayButtonEmoji}>💬</Text>
-                <Text style={styles.clayButtonText}>{t.officeChat}</Text>
-              </View>
-            </TouchableOpacity>
-          )}
-        </View>
+            {user?.role !== 'external' && (
+              /* Button: Commerciante */
+              <TouchableOpacity
+                style={[
+                  styles.clay3DButton,
+                  {
+                    backgroundColor: '#221C12',
+                    borderColor: '#F59E0B',
+                    borderWidth: 1.5,
+                    shadowColor: '#F59E0B',
+                  },
+                ]}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate('Commerciante', { user, token })}
+              >
+                <View style={styles.clayButtonInner}>
+                  <Text style={styles.clayButtonEmoji}>🏪</Text>
+                  <Text style={[styles.clayButtonText, { color: '#FBBF24' }]}>Commerciante</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+
+            {user?.role !== 'external' && (
+              /* Button 4: Chat Ufficio */
+              <TouchableOpacity
+                style={[styles.clay3DButton, styles.clay3DButtonDarker]}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate('OfficeChat', { user, token })}
+              >
+                <View style={styles.clayButtonInner}>
+                  <Text style={styles.clayButtonEmoji}>💬</Text>
+                  <Text style={styles.clayButtonText}>{t.officeChat}</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       </ScrollView>
 
@@ -337,8 +337,8 @@ export default function SellerDashboard({ navigation, route }) {
               </View>
 
               <View style={styles.drawerList}>
-                <TouchableOpacity 
-                  style={styles.drawerItem} 
+                <TouchableOpacity
+                  style={styles.drawerItem}
                   onPress={() => {
                     setDrawerVisible(false);
                     setPasswordModalVisible(true);
@@ -371,7 +371,7 @@ export default function SellerDashboard({ navigation, route }) {
                   />
                 </View>
 
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.drawerItem}
                   onPress={() => setLanguage(l => l === 'IT' ? 'EN' : 'IT')}
                 >
@@ -393,8 +393,8 @@ export default function SellerDashboard({ navigation, route }) {
                 </TouchableOpacity>
 
                 {/* Permanent Delete Account Button (Underneath Informazioni App) */}
-                <TouchableOpacity 
-                  style={styles.drawerItem} 
+                <TouchableOpacity
+                  style={styles.drawerItem}
                   onPress={() => {
                     const performDeleteAccount = async () => {
                       try {
@@ -445,8 +445,8 @@ export default function SellerDashboard({ navigation, route }) {
                 </TouchableOpacity>
 
                 {/* Log Out Button (At Bottom) */}
-                <TouchableOpacity 
-                  style={[styles.drawerItem, { borderBottomWidth: 0, marginTop: 12 }]} 
+                <TouchableOpacity
+                  style={[styles.drawerItem, { borderBottomWidth: 0, marginTop: 12 }]}
                   onPress={() => {
                     setDrawerVisible(false);
                     navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
@@ -461,10 +461,10 @@ export default function SellerDashboard({ navigation, route }) {
             </ScrollView>
           </View>
 
-          <TouchableOpacity 
-            style={{ flex: 1 }} 
-            activeOpacity={1} 
-            onPress={() => setDrawerVisible(false)} 
+          <TouchableOpacity
+            style={{ flex: 1 }}
+            activeOpacity={1}
+            onPress={() => setDrawerVisible(false)}
           />
         </View>
       </Modal>
@@ -506,15 +506,15 @@ export default function SellerDashboard({ navigation, route }) {
             />
 
             <View style={styles.dialogBtnRow}>
-              <TouchableOpacity 
-                style={styles.dialogCancelBtn} 
+              <TouchableOpacity
+                style={styles.dialogCancelBtn}
                 onPress={() => setPasswordModalVisible(false)}
               >
                 <Text style={styles.dialogCancelText}>{t.cancel}</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity 
-                style={styles.dialogSubmitBtn} 
+              <TouchableOpacity
+                style={styles.dialogSubmitBtn}
                 onPress={handleChangePassword}
                 disabled={changingPassword}
               >
@@ -538,9 +538,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F0F13',
   },
   header: {
-    height: Platform.OS === 'android' ? 72 + (StatusBar.currentHeight || 0) : 72,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 0) + 10 : 0,
-    paddingHorizontal: 20,
+    height: 60,
+    paddingHorizontal: 16,
     backgroundColor: '#0F0F13',
     flexDirection: 'row',
     alignItems: 'center',
@@ -566,21 +565,25 @@ const styles = StyleSheet.create({
   },
   bannerContainer: {
     width: '100%',
-    paddingTop: 10,
+    maxWidth: 420,
+    height: 115,
+    paddingTop: 6,
     paddingBottom: 0,
     alignItems: 'center',
-    marginBottom: -10,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    marginBottom: 8,
   },
   bannerImage: {
     width: '100%',
-    height: 120,
+    height: 110,
     resizeMode: 'contain',
-    transform: [{ scale: 2 }],
+    transform: [{ scale: 1.55 }],
   },
   mainContent: {
     flexGrow: 1,
     justifyContent: 'space-between',
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
     paddingBottom: 30,
     alignItems: 'center',
   },
@@ -601,7 +604,7 @@ const styles = StyleSheet.create({
     color: '#A0AEC0',
     fontSize: 14,
     textAlign: 'center',
-    marginBottom: 36,
+    marginBottom: 26,
   },
   buttonsStack: {
     width: '100%',

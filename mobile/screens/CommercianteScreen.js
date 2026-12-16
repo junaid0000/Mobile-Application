@@ -33,7 +33,7 @@ export default function CommercianteScreen({ navigation, route }) {
       try {
         const cached = window.sessionStorage.getItem('rossomandi_active_user');
         if (cached) return JSON.parse(cached);
-      } catch (e) {}
+      } catch (e) { }
     }
     return { name: 'Venditore', venditore_code: '', email: '' };
   }, [user]);
@@ -335,8 +335,8 @@ export default function CommercianteScreen({ navigation, route }) {
             <Text style={styles.backBtnText}>← Indietro</Text>
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerTitle}>🏪 Area Commerciante</Text>
-            <Text style={styles.headerSubtitle}>
+            <Text style={[styles.headerTitle, isMobile && { fontSize: 16 }]} numberOfLines={1}>🏪 Area Commerciante</Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
               Caricamento Foto Vetture • {resolvedUser?.name || 'Venditore'}
             </Text>
           </View>
@@ -379,7 +379,7 @@ export default function CommercianteScreen({ navigation, route }) {
           )}
 
           {/* ── UPLOAD CARD ─────────────────────────────────────────────── */}
-          <View style={styles.uploadCard}>
+          <View style={[styles.uploadCard, isMobile && { padding: 14 }]}>
             <View style={styles.uploadCardHeader}>
               <View>
                 <Text style={styles.sectionEyebrow}>CARICAMENTO RAPIDO</Text>
@@ -454,7 +454,7 @@ export default function CommercianteScreen({ navigation, route }) {
                 />
 
                 <View style={styles.twoColRow}>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.inputLabel}>Targa (opzionale)</Text>
                     <TextInput
                       style={styles.input}
@@ -465,7 +465,7 @@ export default function CommercianteScreen({ navigation, route }) {
                       onChangeText={setTarga}
                     />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.inputLabel}>Prezzo € (opzionale)</Text>
                     <TextInput
                       style={styles.input}
@@ -695,8 +695,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     flexWrap: 'wrap',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     backgroundColor: '#111118',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(245, 158, 11, 0.25)',
@@ -705,13 +705,16 @@ const styles = StyleSheet.create({
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    flex: 1,
+    minWidth: 220,
+    gap: 10,
   },
   backBtn: {
     backgroundColor: 'rgba(255,255,255,0.08)',
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     paddingVertical: 8,
     borderRadius: 10,
+    flexShrink: 0,
   },
   backBtnText: {
     color: '#F8FAFC',
@@ -719,6 +722,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   headerTitleWrap: {
+    flex: 1,
+    minWidth: 0,
     justifyContent: 'center',
   },
   headerTitle: {
@@ -813,6 +818,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: 16,
   },
   sectionEyebrow: {
