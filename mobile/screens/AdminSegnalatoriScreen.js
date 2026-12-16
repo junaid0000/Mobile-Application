@@ -11,6 +11,7 @@ import {
   StatusBar,
   useWindowDimensions,
   Platform,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import axios from 'axios';
@@ -229,8 +230,9 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
   const [loadingClients, setLoadingClients] = useState(false);
   const [clientSearch, setClientSearch] = useState('');
   const [clientsLayout, setClientsLayout] = useState('grouped'); // 'grouped' (Per Segnalatore) | 'recent' (Ultimi 20)
-  const [stageFilter, setStageFilter] = useState('all'); // 'all' | '100' | '75' | '50' | '25'
   const [selectedSegCode, setSelectedSegCode] = useState('ALL'); // 'ALL' or specific code like '7V'
+  const [segPickerVisible, setSegPickerVisible] = useState(false);
+  const [segPickerSearch, setSegPickerSearch] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState({}); // { '7V': true }
 
   const fetchSegnalatori = useCallback(async (isSilent = false) => {
@@ -312,7 +314,22 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
     return Array.from(map.values()).sort((a, b) => a.num - b.num);
   }, [allClients]);
 
-  // Filtered clients respecting Search + Segnalatore filter + Stage filter
+  const selectedSegObj = useMemo(
+    () => segnalatoriWithClients.find((s) => s.code === selectedSegCode) || null,
+    [segnalatoriWithClients, selectedSegCode]
+  );
+
+  const filteredSegPickerList = useMemo(() => {
+    const q = segPickerSearch.toLowerCase().trim();
+    if (!q) return segnalatoriWithClients;
+    return segnalatoriWithClients.filter(
+      (s) =>
+        String(s.code || '').toLowerCase().includes(q) ||
+        String(s.name || '').toLowerCase().includes(q)
+    );
+  }, [segnalatoriWithClients, segPickerSearch]);
+
+  // Filtered clients respecting Search + Segnalatore filter
   const filteredAllClients = useMemo(() => {
     const q = clientSearch.toLowerCase().trim();
     let rows = allClients;
@@ -320,10 +337,6 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
       rows = rows.filter(
         (c) => String(c.segnalatore_code || '').toUpperCase() === selectedSegCode
       );
-    }
-    if (stageFilter !== 'all') {
-      const targetPct = Number(stageFilter);
-      rows = rows.filter((c) => (c.progress || 25) === targetPct);
     }
     if (q) {
       rows = rows.filter(
@@ -334,11 +347,11 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
           String(c.segnalatore_code || '').toLowerCase().includes(q)
       );
     }
-    if (clientsLayout === 'recent' && !q && selectedSegCode === 'ALL' && stageFilter === 'all') {
+    if (clientsLayout === 'recent' && !q && selectedSegCode === 'ALL') {
       return rows.slice(0, 20);
     }
     return rows;
-  }, [allClients, clientSearch, selectedSegCode, stageFilter, clientsLayout]);
+  }, [allClients, clientSearch, selectedSegCode, clientsLayout]);
 
   // Organized groups: Segnalatore #1 + their clients in order, Segnalatore #2 + their clients in order...
   const groupedBySegnalatore = useMemo(() => {
@@ -540,131 +553,216 @@ export default function AdminSegnalatoriScreen({ navigation, route }) {
               </View>
             </View>
 
-            {/* Row 2: Simple Stage Filters (wrapped cleanly on phones so nothing cuts off!) + Expand/Collapse All */}
-            <View style={styles.subFilterBar}>
-              <View style={styles.clientsFilterChipsWrap}>
-                {[
-                  { key: 'all', label: `Tutti i Clienti (${allClients.length})` },
-                  { key: '100', label: `🏆 100% (${allClients.filter((c) => c.progress === 100).length})` },
-                  { key: '75', label: `🟣 75% (${allClients.filter((c) => c.progress === 75).length})` },
-                  { key: '50', label: `🔵 50% (${allClients.filter((c) => c.progress === 50).length})` },
-                  { key: '25', label: `🟢 25% (${allClients.filter((c) => c.progress === 25).length})` },
-                ].map((tab) => (
-                  <TouchableOpacity
-                    key={tab.key}
-                    style={[
-                      styles.clientFilterChip,
-                      stageFilter === tab.key && styles.clientFilterChipActive,
-                      isPhone && { paddingHorizontal: 8, paddingVertical: 5 },
-                    ]}
-                    onPress={() => setStageFilter(tab.key)}
-                  >
-                    <Text
-                      style={[
-                        styles.clientFilterChipText,
-                        stageFilter === tab.key && styles.clientFilterChipTextActive,
-                        isPhone && { fontSize: 11 },
-                      ]}
+            {/* Row 2: Clean Segnalatore Dropdown Filter + Expand/Collapse */}
+            <View style={[styles.segDropdownBar, isPhone && { flexDirection: 'column', alignItems: 'stretch' }]}>
+              <TouchableOpacity
+                style={[
+                  styles.segDropdownTrigger,
+                  selectedSegCode !== 'ALL' && styles.segDropdownTriggerActive,
+                  isPhone && { width: '100%', minWidth: 0, maxWidth: '100%', flex: 0 },
+                ]}
+                activeOpacity={0.8}
+                onPress={() => {
+                  setSegPickerSearch('');
+                  setSegPickerVisible(true);
+                }}
+              >
+                <View style={styles.segDropdownLeft}>
+                  {selectedSegObj ? (
+                    <>
+                      <View style={styles.segDropdownCodePill}>
+                        <Text style={styles.segDropdownCodeText}>{selectedSegObj.code}</Text>
+                      </View>
+                      <Text style={styles.segDropdownValueActive} numberOfLines={1}>
+                        {selectedSegObj.name} ({selectedSegObj.count})
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={{ fontSize: 13 }}>🎯</Text>
+                      <Text style={styles.segDropdownLabel} numberOfLines={1}>
+                        Segnalatore:{' '}
+                        <Text style={styles.segDropdownValue}>
+                          Tutti ({segnalatoriWithClients.length})
+                        </Text>
+                      </Text>
+                    </>
+                  )}
+                </View>
+
+                <View style={styles.segDropdownRight}>
+                  {selectedSegCode !== 'ALL' && (
+                    <TouchableOpacity
+                      style={styles.segDropdownClearBtn}
+                      onPress={(e) => {
+                        if (e?.stopPropagation) e.stopPropagation();
+                        setSelectedSegCode('ALL');
+                      }}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     >
-                      {tab.label}
+                      <Text style={styles.segDropdownClearText}>✕</Text>
+                    </TouchableOpacity>
+                  )}
+                  <Text style={styles.segDropdownArrow}>▾</Text>
+                </View>
+              </TouchableOpacity>
+
+              <View style={styles.segDropdownActionsRight}>
+                <View style={styles.totalClientsBadge}>
+                  <Text style={styles.totalClientsBadgeText}>
+                    👥 {filteredAllClients.length}{' '}
+                    {filteredAllClients.length === 1 ? 'Cliente' : 'Clienti'}
+                  </Text>
+                </View>
+
+                {clientsLayout === 'grouped' && groupedBySegnalatore.length > 1 && (
+                  <TouchableOpacity
+                    style={styles.collapseAllBtn}
+                    onPress={handleToggleAllGroups}
+                  >
+                    <Text style={styles.collapseAllBtnText}>
+                      {allCollapsed ? '▾ Espandi tutti' : '▴ Riduci tutti'}
                     </Text>
                   </TouchableOpacity>
-                ))}
+                )}
               </View>
-
-              {clientsLayout === 'grouped' && groupedBySegnalatore.length > 1 && (
-                <TouchableOpacity
-                  style={styles.collapseAllBtn}
-                  onPress={handleToggleAllGroups}
-                >
-                  <Text style={styles.collapseAllBtnText}>
-                    {allCollapsed ? '▾ Espandi tutti' : '▴ Riduci tutti'}
-                  </Text>
-                </TouchableOpacity>
-              )}
             </View>
 
-            {/* Row 3: Quick Segnalatore Selector Pills with Left/Right Scroll Arrows (works with mouse & touch!) */}
-            {segnalatoriWithClients.length > 1 && (
-              <View style={styles.segQuickFilterWrap}>
+            {/* Searchable Segnalatore Picker Modal */}
+            <Modal
+              visible={segPickerVisible}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setSegPickerVisible(false)}
+            >
+              <TouchableOpacity
+                style={styles.segModalBackdrop}
+                activeOpacity={1}
+                onPress={() => setSegPickerVisible(false)}
+              >
                 <TouchableOpacity
-                  style={styles.segScrollArrowBtn}
-                  onPress={() => scrollSegFilters(-260)}
-                  activeOpacity={0.75}
+                  activeOpacity={1}
+                  style={styles.segModalCard}
+                  onPress={() => {}}
                 >
-                  <Text style={styles.segScrollArrowText}>◀</Text>
-                </TouchableOpacity>
-
-                <ScrollView
-                  ref={segFilterScrollRef}
-                  horizontal
-                  showsHorizontalScrollIndicator={Platform.OS === 'web'}
-                  scrollEventThrottle={16}
-                  onScroll={(e) => {
-                    segScrollXRef.current = e.nativeEvent?.contentOffset?.x || 0;
-                  }}
-                  style={{ flex: 1 }}
-                  contentContainerStyle={styles.segQuickFilterRow}
-                >
-                  <TouchableOpacity
-                    style={[
-                      styles.segPillFilter,
-                      selectedSegCode === 'ALL' && styles.segPillFilterActive,
-                    ]}
-                    onPress={() => setSelectedSegCode('ALL')}
-                  >
-                    <Text
-                      style={[
-                        styles.segPillFilterText,
-                        selectedSegCode === 'ALL' && styles.segPillFilterTextActive,
-                      ]}
+                  <View style={styles.segModalHeader}>
+                    <View>
+                      <Text style={styles.segModalTitle}>🎯 Filtra per Segnalatore</Text>
+                      <Text style={styles.segModalSubtitle}>
+                        {segnalatoriWithClients.length} segnalatori • {allClients.length} clienti totali
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.segModalCloseBtn}
+                      onPress={() => setSegPickerVisible(false)}
                     >
-                      Tutti i Segnalatori ({segnalatoriWithClients.length})
-                    </Text>
-                  </TouchableOpacity>
+                      <Text style={styles.segModalCloseText}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
 
-                  {segnalatoriWithClients.map((seg) => {
-                    const isSel = selectedSegCode === seg.code;
-                    return (
-                      <TouchableOpacity
-                        key={seg.code}
-                        style={[
-                          styles.segPillFilter,
-                          isSel && styles.segPillFilterActive,
-                        ]}
-                        onPress={() => setSelectedSegCode(isSel ? 'ALL' : seg.code)}
-                      >
-                        <Text
-                          style={[
-                            styles.segPillFilterCode,
-                            isSel && { color: '#FECDD3' },
-                          ]}
-                        >
-                          {seg.code}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.segPillFilterText,
-                            isSel && styles.segPillFilterTextActive,
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {seg.name} ({seg.count})
-                        </Text>
+                  <View style={styles.segModalSearchBox}>
+                    <Text style={{ fontSize: 13, marginRight: 6 }}>🔍</Text>
+                    <TextInput
+                      style={styles.segModalSearchInput}
+                      placeholder="Cerca per codice (es. 1P, 3V) o nome..."
+                      placeholderTextColor="#94A3B8"
+                      value={segPickerSearch}
+                      onChangeText={setSegPickerSearch}
+                    />
+                    {segPickerSearch.length > 0 && (
+                      <TouchableOpacity onPress={() => setSegPickerSearch('')}>
+                        <Text style={{ color: '#64748B', fontWeight: '800', paddingHorizontal: 4 }}>✕</Text>
                       </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
+                    )}
+                  </View>
 
-                <TouchableOpacity
-                  style={styles.segScrollArrowBtn}
-                  onPress={() => scrollSegFilters(260)}
-                  activeOpacity={0.75}
-                >
-                  <Text style={styles.segScrollArrowText}>▶</Text>
+                  <ScrollView style={styles.segModalList} showsVerticalScrollIndicator={true}>
+                    {!segPickerSearch.trim() && (
+                      <TouchableOpacity
+                        style={[
+                          styles.segModalRow,
+                          selectedSegCode === 'ALL' && styles.segModalRowActive,
+                        ]}
+                        onPress={() => {
+                          setSelectedSegCode('ALL');
+                          setSegPickerVisible(false);
+                        }}
+                      >
+                        <View style={styles.segModalRowLeft}>
+                          <View style={[styles.segModalCodeBadge, { backgroundColor: '#0F172A' }]}>
+                            <Text style={styles.segModalCodeText}>ALL</Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.segModalRowName,
+                              selectedSegCode === 'ALL' && styles.segModalRowNameActive,
+                            ]}
+                          >
+                            Tutti i Segnalatori
+                          </Text>
+                        </View>
+                        <View style={styles.segModalRowRight}>
+                          <View style={styles.segModalCountPill}>
+                            <Text style={styles.segModalCountText}>{allClients.length} Clienti</Text>
+                          </View>
+                          {selectedSegCode === 'ALL' && (
+                            <Text style={styles.segModalCheck}>✓</Text>
+                          )}
+                        </View>
+                      </TouchableOpacity>
+                    )}
+
+                    {filteredSegPickerList.length === 0 ? (
+                      <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+                        <Text style={{ color: '#64748B', fontSize: 13, fontWeight: '600' }}>
+                          Nessun segnalatore trovato.
+                        </Text>
+                      </View>
+                    ) : (
+                      filteredSegPickerList.map((seg) => {
+                        const isSel = selectedSegCode === seg.code;
+                        return (
+                          <TouchableOpacity
+                            key={seg.code}
+                            style={[
+                              styles.segModalRow,
+                              isSel && styles.segModalRowActive,
+                            ]}
+                            onPress={() => {
+                              setSelectedSegCode(seg.code);
+                              setSegPickerVisible(false);
+                            }}
+                          >
+                            <View style={styles.segModalRowLeft}>
+                              <View style={styles.segModalCodeBadge}>
+                                <Text style={styles.segModalCodeText}>{seg.code}</Text>
+                              </View>
+                              <Text
+                                style={[
+                                  styles.segModalRowName,
+                                  isSel && styles.segModalRowNameActive,
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {seg.name}
+                              </Text>
+                            </View>
+                            <View style={styles.segModalRowRight}>
+                              <View style={styles.segModalCountPill}>
+                                <Text style={styles.segModalCountText}>
+                                  {seg.count} {seg.count === 1 ? 'Cliente' : 'Clienti'}
+                                </Text>
+                              </View>
+                              {isSel && <Text style={styles.segModalCheck}>✓</Text>}
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })
+                    )}
+                  </ScrollView>
                 </TouchableOpacity>
-              </View>
-            )}
+              </TouchableOpacity>
+            </Modal>
 
             {loadingClients ? (
               <View style={styles.centerBox}>
@@ -1989,5 +2087,257 @@ const styles = StyleSheet.create({
     paddingTop: 5,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255,255,255,0.06)',
+  },
+
+  // ── Clean Segnalatore Dropdown Filter Bar & Searchable Picker Modal ──
+  segDropdownBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 12,
+  },
+  segDropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    minWidth: 260,
+    maxWidth: 420,
+    flex: 1,
+    gap: 8,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  segDropdownTriggerActive: {
+    borderColor: '#DC002E',
+    backgroundColor: '#FFF5F6',
+  },
+  segDropdownLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  segDropdownLabel: {
+    color: '#64748B',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  segDropdownValue: {
+    color: '#0F172A',
+    fontWeight: '800',
+  },
+  segDropdownCodePill: {
+    backgroundColor: '#DC002E',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
+    flexShrink: 0,
+  },
+  segDropdownCodeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  segDropdownValueActive: {
+    color: '#0F172A',
+    fontSize: 13,
+    fontWeight: '800',
+    flex: 1,
+  },
+  segDropdownRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  segDropdownClearBtn: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segDropdownClearText: {
+    color: '#DC002E',
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  segDropdownArrow: {
+    color: '#475569',
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  segDropdownActionsRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexShrink: 0,
+  },
+  totalClientsBadge: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  totalClientsBadgeText: {
+    color: '#0F172A',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  segModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  segModalCard: {
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '80%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  segModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    marginBottom: 12,
+  },
+  segModalTitle: {
+    color: '#0F172A',
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  segModalSubtitle: {
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  segModalCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segModalCloseText: {
+    color: '#475569',
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  segModalSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    height: 40,
+    marginBottom: 10,
+  },
+  segModalSearchInput: {
+    flex: 1,
+    color: '#0F172A',
+    fontSize: 13.5,
+  },
+  segModalList: {
+    maxHeight: 360,
+  },
+  segModalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    marginBottom: 4,
+    gap: 8,
+  },
+  segModalRowActive: {
+    backgroundColor: '#FFF1F2',
+    borderColor: '#FECDD3',
+  },
+  segModalRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
+  },
+  segModalCodeBadge: {
+    backgroundColor: '#DC002E',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    minWidth: 38,
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  segModalCodeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  segModalRowName: {
+    color: '#1E293B',
+    fontSize: 13.5,
+    fontWeight: '700',
+    flex: 1,
+  },
+  segModalRowNameActive: {
+    color: '#9F1239',
+    fontWeight: '800',
+  },
+  segModalRowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  segModalCountPill: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  segModalCountText: {
+    color: '#475569',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  segModalCheck: {
+    color: '#DC002E',
+    fontSize: 15,
+    fontWeight: '900',
   },
 });
