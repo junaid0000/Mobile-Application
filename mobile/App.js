@@ -19,7 +19,6 @@ import PortalShowcaseDetailScreen from './screens/PortalShowcaseDetailScreen';
 import SegnalatoreScreen from './screens/SegnalatoreScreen';
 import AdminSegnalatoriScreen from './screens/AdminSegnalatoriScreen';
 import QrPreventivoScreen from './screens/QrPreventivoScreen';
-import CommercianteScreen from './screens/CommercianteScreen';
 import MainTabNavigator from './navigation/MainTabNavigator';
 
 import * as Updates from 'expo-updates';
@@ -103,7 +102,6 @@ const linking = {
       SegnalatoreScreen: 'segnalatore',
       AdminSegnalatori: 'admin-segnalatori',
       QrPreventivo: 'preventivo-qr',
-      Commerciante: 'commerciante',
     },
   },
 };
@@ -324,13 +322,6 @@ export default function App() {
           <Stack.Screen
             name="QrPreventivo"
             component={QrPreventivoScreen}
-            options={{ headerShown: false }}
-          />
-
-          {/* Commerciante Car Photo Upload Screen */}
-          <Stack.Screen
-            name="Commerciante"
-            component={CommercianteScreen}
             options={{ headerShown: false }}
           />
         </Stack.Navigator>

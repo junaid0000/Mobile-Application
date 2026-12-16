@@ -358,26 +358,6 @@ export default function AdminDashboard({ navigation, route }) {
               </View>
             </TouchableOpacity>
 
-            {/* Button: Commerciante */}
-            <TouchableOpacity
-              style={[
-                styles.clay3DButton,
-                {
-                  backgroundColor: '#221C12',
-                  borderColor: '#F59E0B',
-                  borderWidth: 1.5,
-                  shadowColor: '#F59E0B',
-                },
-              ]}
-              activeOpacity={0.85}
-              onPress={() => navigation.navigate('Commerciante', { user, token })}
-            >
-              <View style={styles.clayButtonInner}>
-                <Text style={styles.clayButtonEmoji}>🏪</Text>
-                <Text style={[styles.clayButtonText, { color: '#FBBF24' }]}>Commerciante</Text>
-              </View>
-            </TouchableOpacity>
-
             {/* Button 3: Chat Ufficio */}
             <TouchableOpacity
               style={[styles.clay3DButton, styles.clay3DButtonDarker]}
