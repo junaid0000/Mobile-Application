@@ -15,7 +15,7 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import axios from "axios";
 import { BASE_URL } from "../config/apiConfig";
 import { safeGoBack } from "../utils/safeNav";
@@ -55,6 +55,7 @@ const C = {
 export default function PortalShowcaseDetailScreen({ navigation, route }) {
   const { car, user, token } = route.params || {};
   const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const isWide = windowWidth >= 900;
   const isPhone = windowWidth < 600;
 
@@ -701,24 +702,8 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
         animationType="fade"
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.modalBackdrop}>
-          {/* Modal Header — minimal close & zoom badge only so only the car photo is displayed */}
-          <View style={[styles.modalHeader, { justifyContent: "flex-end" }]}>
-            <View style={styles.modalHeaderRight}>
-              <View style={styles.zoomBadgePill}>
-                <Text style={styles.zoomBadgeText}>{Math.round(zoomScale * 100)}%</Text>
-              </View>
-              <TouchableOpacity
-                style={styles.modalCloseBtn}
-                onPress={() => setModalVisible(false)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.modalCloseBtnText}>✕ Chiudi</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Modal Image Viewport */}
+        <View style={[styles.modalBackdrop, { paddingTop: Math.max(insets.top + 12, 20) }]}>
+          {/* Modal Image Viewport (clean photo only, zero top text or status-bar overlap) */}
           <View style={styles.modalViewport}>
             <Image
               source={{ uri: imgUri }}
@@ -736,8 +721,8 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
             />
           </View>
 
-          {/* Floating Interactive Controls Bar */}
-          <View style={styles.modalControlsBar}>
+          {/* Floating Interactive Controls Bar at Bottom (thumb-friendly, safe above iPhone Home Bar) */}
+          <View style={[styles.modalControlsBar, { paddingBottom: Math.max(insets.bottom + 14, 24) }]}>
             {/* Zoom Controls */}
             <View style={styles.controlGroup}>
               <TouchableOpacity
@@ -777,10 +762,18 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
               </TouchableOpacity>
             </View>
 
-            {/* Reset / Center */}
-            <View style={styles.controlGroup}>
-              <TouchableOpacity style={styles.resetBtn} onPress={handleResetZoom}>
+            {/* Reset / Center + Bottom Chiudi Button */}
+            <View style={[styles.controlGroup, { gap: 10 }]}>
+              <TouchableOpacity style={styles.resetBtn} onPress={handleResetZoom} activeOpacity={0.8}>
                 <Text style={styles.resetBtnText}>🔄 Centra (1:1)</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.modalCloseBtn, { paddingHorizontal: 22, paddingVertical: 10 }]}
+                onPress={() => setModalVisible(false)}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.modalCloseBtnText, { fontSize: 14 }]}>✕ Chiudi</Text>
               </TouchableOpacity>
             </View>
           </View>
