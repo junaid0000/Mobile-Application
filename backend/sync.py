@@ -169,12 +169,14 @@ def fetch_access_data(db_path, skip_copy=False):
         data = []
         used_live_database = False
         try:
-            live_query = """
+            from datetime import datetime as _dt, timedelta as _td
+            cutoff_dt = (_dt.now() - _td(days=2)).strftime('%Y-%m-%d')
+            live_query = f"""
                 SELECT Indice, Cliente, Venditore, AppuntVendita, FasciaOrariaVendita, Sede, NoteAppuntBDC, BDCAnnulAppunt, TipoAppuntVendita
                 FROM [Database]
                 WHERE Indice IS NOT NULL
                   AND AppuntVendita IS NOT NULL
-                  AND AppuntVendita >= #2026-07-01#
+                  AND AppuntVendita >= #{cutoff_dt}#
                   AND (TipoAppuntVendita IS NULL OR (TipoAppuntVendita NOT LIKE '%master%' AND TipoAppuntVendita NOT LIKE '%ester%'));
             """
             cursor.execute(live_query)
@@ -710,22 +712,20 @@ def upsert_to_postgresql(data):
             page_size=500
         )
 
-        # Prune stale/rescheduled upcoming appointments (>= today) that no longer exist in Access
+        # Prune old appointments (> 2 days ago) AND any rescheduled/deleted appointments no longer in Access
         from datetime import datetime as _dt
         today_start = _dt.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        active_upcoming_intorni = [
-            str(item[0]) for item in deduplicated_data
-            if item[3] is not None and item[3] >= today_start
-        ]
-        if active_upcoming_intorni:
+        all_active_intorni = [str(item[0]) for item in deduplicated_data if item[0]]
+        upcoming_count = sum(1 for item in deduplicated_data if item[3] is not None and item[3] >= today_start)
+        if all_active_intorni:
             sb_cur.execute(
-                "DELETE FROM public.appointments WHERE data_ora >= CURRENT_DATE AND intorno NOT IN %s",
-                (tuple(active_upcoming_intorni),)
+                "DELETE FROM public.appointments WHERE intorno NOT IN %s",
+                (tuple(all_active_intorni),)
             )
 
         sb_conn.commit()
         sb_cur.close()
-        print(f"[LIVE CLOUD SYNC] Synced {len(deduplicated_data)} live appointments ({len(active_upcoming_intorni)} upcoming) directly to Supabase DB!", flush=True)
+        print(f"[LIVE CLOUD SYNC] Synced {len(deduplicated_data)} live appointments ({upcoming_count} upcoming) directly to Supabase DB!", flush=True)
     except Exception as cloud_err:
         print(f"[LIVE CLOUD SYNC WARNING] Direct Supabase sync error: {cloud_err}", flush=True)
     finally:
