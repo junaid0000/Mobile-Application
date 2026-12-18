@@ -12,6 +12,8 @@ import urllib.parse
 import json
 import tempfile
 import uuid
+import subprocess
+import sys
 
 # --- CONFIGURATION ---
 # Network path to the live backend database on the server
@@ -140,13 +142,16 @@ def copy_locked_file(src_path, dst_path):
             print(f"[Sync] shutil.copy2 fallback error: {e2}")
             return False
 
-def fetch_access_data(db_path):
+def fetch_access_data(db_path, skip_copy=False):
     """Reads data from the specified MS Access database file, copying locally if local, or connecting directly if UNC network path."""
     temp_path = os.path.abspath("temp_sync.accdb")
     is_temp = False
     conn_path = db_path
     
-    if copy_locked_file(db_path, temp_path):
+    if skip_copy:
+        conn_path = db_path
+        is_temp = False
+    elif copy_locked_file(db_path, temp_path):
         conn_path = temp_path
         is_temp = True
     else:
@@ -730,11 +735,11 @@ def upsert_to_postgresql(data):
             except Exception:
                 pass
 
-def fetch_stock_usato_data(db_path):
+def fetch_stock_usato_data(db_path, skip_copy=False):
     """Connects to Access DB and fetches all rows from StockUsato table safely."""
     temp_path = os.path.abspath("temp_stock_sync.accdb")
     conn_path = db_path
-    if copy_locked_file(db_path, temp_path):
+    if not skip_copy and copy_locked_file(db_path, temp_path):
         conn_path = temp_path
 
     conn = None
@@ -981,25 +986,8 @@ def upsert_stock_usato_to_local_postgresql(items):
         if pg_conn:
             pg_conn.close()
 
-def fetch_tab_preventivi_esterni(db_path):
-    """Fetches exact tabPreventiviEsterni query with Indice, Marca, Modello, Rimborso, RataFZero, and Nota1.
-    Uses a local temp copy + isolated DispatchEx('Access.Application') so it NEVER collides with open Access
-    windows ('Database già aperto') and NEVER falls back to wrong formulas.
-    """
-    if not db_path or not os.path.exists(db_path):
-        return []
-
-    temp_path = os.path.abspath("temp_preventivi_com_sync.accdb")
-    temp_laccdb = temp_path.replace(".accdb", ".laccdb")
-    read_path = db_path
-    copied = False
-    try:
-        if copy_locked_file(db_path, temp_path):
-            read_path = temp_path
-            copied = True
-    except Exception:
-        copied = False
-
+def _fetch_tab_preventivi_esterni_worker(read_path):
+    """Runs inside an isolated short-lived subprocess so Access COM can NEVER hang the main sync daemon."""
     app = None
     db = None
     rs = None
@@ -1010,7 +998,6 @@ def fetch_tab_preventivi_esterni(db_path):
         pythoncom.CoInitialize()
         com_inited = True
 
-        # DispatchEx always spawns a private isolated Access instance (never hijacks user's open Access!)
         app = win32com.client.DispatchEx('Access.Application')
         try:
             app.Visible = False
@@ -1052,9 +1039,6 @@ def fetch_tab_preventivi_esterni(db_path):
                     "nota1": nota1
                 })
         return cars
-    except Exception as com_err:
-        print(f"[MASTER] Errore lettura tabPreventiviEsterni (will retry next cycle, no wrong fallback): {com_err}", flush=True)
-        return []
     finally:
         if rs is not None:
             try: rs.Close()
@@ -1076,16 +1060,55 @@ def fetch_tab_preventivi_esterni(db_path):
                 pythoncom.CoUninitialize()
             except Exception:
                 pass
-        if copied:
-            for p in (temp_path, temp_laccdb):
-                try:
-                    if os.path.exists(p):
-                        os.remove(p)
-                except Exception:
-                    pass
-        if os.path.exists(temp_path):
-            try: os.remove(temp_path)
-            except Exception: pass
+
+def fetch_tab_preventivi_esterni(db_path):
+    """Fetches exact tabPreventiviEsterni query via a timeout-guarded isolated subprocess (45s hard limit)
+    so Access COM can NEVER freeze or deadlock the 24/7 sync service.
+    """
+    if not db_path or not os.path.exists(db_path):
+        return []
+
+    temp_path = os.path.abspath(f"temp_preventivi_com_{os.getpid()}.accdb")
+    temp_laccdb = temp_path.replace(".accdb", ".laccdb")
+    out_json = os.path.abspath(f"temp_preventivi_out_{os.getpid()}.json")
+    copied = False
+    try:
+        if copy_locked_file(db_path, temp_path):
+            copied = True
+        else:
+            print("[MASTER] Could not copy DB for Portale COM sync; skipping cycle.", flush=True)
+            return []
+
+        cmd = [sys.executable, os.path.abspath(__file__), "--fetch-portale-worker", temp_path, out_json]
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            stdout, stderr = proc.communicate(timeout=45)
+        except subprocess.TimeoutExpired:
+            print("[MASTER] Access COM worker timed out after 45s — killing hung worker so sync NEVER freezes!", flush=True)
+            try:
+                proc.kill()
+                proc.communicate(timeout=5)
+            except Exception:
+                pass
+            return []
+
+        if proc.returncode == 0 and os.path.exists(out_json):
+            with open(out_json, "r", encoding="utf-8") as fh:
+                return json.load(fh)
+        else:
+            err_msg = (stderr or stdout or "").strip()[:300]
+            print(f"[MASTER] Portale COM worker failed (code={proc.returncode}): {err_msg}", flush=True)
+            return []
+    except Exception as com_err:
+        print(f"[MASTER] Errore lettura tabPreventiviEsterni (will retry next cycle, no wrong fallback): {com_err}", flush=True)
+        return []
+    finally:
+        for p in (temp_path, temp_laccdb, out_json):
+            try:
+                if os.path.exists(p):
+                    os.remove(p)
+            except Exception:
+                pass
 
 SUPABASE_STORAGE_URL = "https://ngvcirlrsgqrzhgawubu.supabase.co"
 SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5ndmNpcmxyc2dxcnpoZ2F3dWJ1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4ODc2MTUxMSwiZXhwIjoyMTA0MzM3NTExfQ.u8yLJCqgLJm7nBzjSC9we1RGFL3v94-S3Iq71xSBMGM"
@@ -1630,8 +1653,16 @@ def push_tracking_segnalatori_to_server(items):
 
 _initial_sync_file_mtime = os.path.getmtime(os.path.abspath(__file__)) if os.path.exists(os.path.abspath(__file__)) else 0
 
-def fast_segnalatori_sync_loop():
-    """Dedicated fast 3-second thread exclusively for Segnalatori and TrackingSegnalatori so it is NEVER delayed by other tables!"""
+def _check_auto_reload():
+    try:
+        current_mtime = os.path.getmtime(os.path.abspath(__file__))
+        if _initial_sync_file_mtime and current_mtime != _initial_sync_file_mtime:
+            print("[Auto-Reload] sync.py updated on disk! Exiting so service restarts with new code...", flush=True)
+            os._exit(0)
+    except Exception:
+        pass
+
+def _get_live_db_path():
     user_home = os.path.expanduser("~")
     candidate_paths = [
         r"\\192.168.12.250\Agenda_Vendita\Gestione VN2_be.accdb",
@@ -1642,20 +1673,70 @@ def fast_segnalatori_sync_loop():
         r"C:\Users\Public\Public Documents\Agenda Vendita\Gestione VN2_be.accdb",
         os.path.join(user_home, "Documents", "Agenda Vendita", "Gestione VN2_be.accdb"),
     ]
+    for path in candidate_paths:
+        if os.path.exists(path):
+            return path
+    return None
+
+def fast_appointments_sync_loop():
+    """Dedicated high-priority ODBC thread exclusively for Appointments ([Database]) and StockUsato.
+    Completely isolated from Access COM (Portale) and Database1 so appointments NEVER stall or lag!
+    """
+    last_db_sig = None
+    last_full_sync = 0
+    snap_path = os.path.abspath("temp_fast_appt_stock.accdb")
     while True:
         try:
-            for path in candidate_paths:
-                if os.path.exists(path):
-                    seg_items = fetch_segnalatori_data(path)
-                    if seg_items:
-                        push_segnalatori_to_server(seg_items)
-                    trk_items = fetch_tracking_segnalatori_data(path)
-                    if trk_items:
-                        push_tracking_segnalatori_to_server(trk_items)
-                    break
+            _check_auto_reload()
+            path = _get_live_db_path()
+            if path:
+                try:
+                    st = os.stat(path)
+                    sig = (st.st_size, int(st.st_mtime))
+                except Exception:
+                    sig = None
+                now = time.time()
+                # Sync immediately whenever Access DB changes on disk, OR at least every 30s
+                if sig != last_db_sig or (now - last_full_sync) >= 30:
+                    if copy_locked_file(path, snap_path):
+                        try:
+                            appt_data = fetch_access_data(snap_path, skip_copy=True)
+                            if appt_data:
+                                print(f"[Sync] Read {len(appt_data)} records from Access DB. Syncing to PostgreSQL...", flush=True)
+                                upsert_to_postgresql(appt_data)
+                            stock_data = fetch_stock_usato_data(snap_path, skip_copy=True)
+                            if stock_data:
+                                print(f"[StockUsato] Read {len(stock_data)} vehicles from Access DB. Syncing...", flush=True)
+                                upsert_stock_usato_to_local_postgresql(stock_data)
+                                push_stock_usato_to_render(stock_data)
+                            last_db_sig = sig
+                            last_full_sync = time.time()
+                        finally:
+                            try:
+                                if os.path.exists(snap_path):
+                                    os.remove(snap_path)
+                            except Exception:
+                                pass
+        except Exception as e:
+            print(f"[Fast Appointments Loop Error] {e}", flush=True)
+        time.sleep(5)
+
+def fast_segnalatori_sync_loop():
+    """Dedicated fast 5-second thread exclusively for Segnalatori and TrackingSegnalatori so it is NEVER delayed by other tables!"""
+    while True:
+        try:
+            _check_auto_reload()
+            path = _get_live_db_path()
+            if path:
+                seg_items = fetch_segnalatori_data(path)
+                if seg_items:
+                    push_segnalatori_to_server(seg_items)
+                trk_items = fetch_tracking_segnalatori_data(path)
+                if trk_items:
+                    push_tracking_segnalatori_to_server(trk_items)
         except Exception as e:
             print(f"[Fast Segnalatori Loop Error] {e}", flush=True)
-        time.sleep(3)
+        time.sleep(5)
 
 def background_asset_sync_loop():
     """Runs PDF and car image uploads continuously in a separate thread so the main car-data sync loop is NEVER blocked."""
@@ -1668,90 +1749,54 @@ def background_asset_sync_loop():
         time.sleep(10)
 
 def main():
-    print("MS Access Backend Sync Service started (5s auto-refresh loop active).", flush=True)
-    user_home = os.path.expanduser("~")
-    candidate_paths = [
-        r"\\192.168.12.250\Agenda_Vendita\Gestione VN2_be.accdb",
-        r"\\192.168.12.250\Agenda Vendita\Gestione VN2_be.accdb",
-        r"Z:\Gestione VN2_be.accdb",
-        r"Z:\Agenda Vendita\Gestione VN2_be.accdb",
-        r"C:\Users\Public\Documents\Agenda Vendita\Gestione VN2_be.accdb",
-        r"C:\Users\Public\Public Documents\Agenda Vendita\Gestione VN2_be.accdb",
-        os.path.join(user_home, "Documents", "Agenda Vendita", "Gestione VN2_be.accdb"),
-        os.path.join(user_home, "Desktop", "Gestione VN2_be.accdb"),
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "temp_sync.accdb"),
-    ]
+    print("MS Access Backend Sync Service started (isolated threads: Appointments/Stock 5s, Segnalatori 5s, Portale COM 45s-timeout).", flush=True)
+    last_portale_sig = None
+    last_portale_sync = 0
 
     while True:
         try:
-            data = None
-            stock_data = None
-            db1_data = None
-            portale_data = None
-            segnalatori_data = None
-            tracking_seg_data = None
-            for path in candidate_paths:
-                if os.path.exists(path):
-                    is_server = "192.168.12.250" in path or path.startswith("Z:")
-                    tag = "LIVE SERVER" if is_server else "LOCAL FALLBACK"
-                    data = fetch_access_data(path)
-                    stock_data = fetch_stock_usato_data(path)
-                    db1_data = fetch_database1_data(path)
+            _check_auto_reload()
+            path = _get_live_db_path()
+            if path:
+                try:
+                    st = os.stat(path)
+                    sig = (st.st_size, int(st.st_mtime))
+                except Exception:
+                    sig = None
+                now = time.time()
+                # Sync Portale (COM subprocess) & Database1 when DB changes or every 60s
+                if sig != last_portale_sig or (now - last_portale_sync) >= 60:
                     try:
                         portale_data = fetch_tab_preventivi_esterni(path)
+                        if portale_data:
+                            print(f"[tabPreventiviEsterni] Read {len(portale_data)} vehicles for Portale. Syncing...", flush=True)
+                            push_tab_preventivi_esterni_to_server(portale_data)
                     except Exception as pe:
                         print(f"[tabPreventiviEsterni Safe Notice] {pe}", flush=True)
+
                     try:
-                        segnalatori_data = fetch_segnalatori_data(path)
-                    except Exception as se:
-                        print(f"[Segnalatori Safe Notice] {se}", flush=True)
-                    try:
-                        tracking_seg_data = fetch_tracking_segnalatori_data(path)
-                    except Exception as te:
-                        print(f"[TrackingSegnalatori Safe Notice] {te}", flush=True)
-                    if data or stock_data or db1_data or portale_data or segnalatori_data or tracking_seg_data:
-                        break
-                                
-            if portale_data:
-                print(f"[tabPreventiviEsterni] Read {len(portale_data)} vehicles for Portale. Syncing...", flush=True)
-                push_tab_preventivi_esterni_to_server(portale_data)
+                        db1_data = fetch_database1_data(path)
+                        if db1_data:
+                            print(f"[Database1] Read {len(db1_data)} vehicles from Access DB. Syncing...", flush=True)
+                            push_database1_cars_to_server(db1_data)
+                    except Exception as de:
+                        print(f"[Database1 Safe Notice] {de}", flush=True)
 
-            if segnalatori_data:
-                print(f"[Segnalatori] Read {len(segnalatori_data)} segnalatori from Access DB. Syncing...", flush=True)
-                push_segnalatori_to_server(segnalatori_data)
-
-            if tracking_seg_data:
-                print(f"[TrackingSegnalatori] Read {len(tracking_seg_data)} tracking records from Access DB. Syncing...", flush=True)
-                push_tracking_segnalatori_to_server(tracking_seg_data)
-
-            if data:
-                print(f"[Sync] Read {len(data)} records from Access DB. Syncing to PostgreSQL...", flush=True)
-                upsert_to_postgresql(data)
-            
-            if stock_data:
-                print(f"[StockUsato] Read {len(stock_data)} vehicles from Access DB. Syncing...", flush=True)
-                upsert_stock_usato_to_local_postgresql(stock_data)
-                push_stock_usato_to_render(stock_data)
-
-            if db1_data:
-                print(f"[Database1] Read {len(db1_data)} vehicles from Access DB. Syncing...", flush=True)
-                push_database1_cars_to_server(db1_data)
-
+                    last_portale_sig = sig
+                    last_portale_sync = time.time()
         except Exception as e:
             print(f"Sync loop error: {e}", flush=True)
 
-        # Auto-reload watcher: if sync.py is updated on disk, exit cleanly so start_sync.bat reloads it immediately!
-        try:
-            current_mtime = os.path.getmtime(os.path.abspath(__file__))
-            if _initial_sync_file_mtime and current_mtime != _initial_sync_file_mtime:
-                print("[Auto-Reload] sync.py updated on disk! Exiting so service restarts with new code...", flush=True)
-                os._exit(0)
-        except Exception:
-            pass
-            
-        time.sleep(5)
+        _check_auto_reload()
+        time.sleep(10)
 
 if __name__ == "__main__":
+    if len(sys.argv) >= 4 and sys.argv[1] == "--fetch-portale-worker":
+        _cars = _fetch_tab_preventivi_esterni_worker(sys.argv[2])
+        with open(sys.argv[3], "w", encoding="utf-8") as _fh:
+            json.dump(_cars, _fh)
+        sys.exit(0)
     threading.Thread(target=background_asset_sync_loop, daemon=True).start()
+    threading.Thread(target=fast_appointments_sync_loop, daemon=True).start()
     threading.Thread(target=fast_segnalatori_sync_loop, daemon=True).start()
     main()
