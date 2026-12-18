@@ -702,15 +702,8 @@ export default function PortalShowcaseDetailScreen({ navigation, route }) {
         onRequestClose={() => setModalVisible(false)}
       >
         <View style={styles.modalBackdrop}>
-          {/* Modal Header */}
-          <View style={styles.modalHeader}>
-            <View style={styles.modalHeaderInfo}>
-              <Text style={styles.modalBrandText}>{brand} {model}</Text>
-              <Text style={styles.modalSubText}>
-                Rif. Indice #{indice} {nota1 ? `• Nota1 #${nota1}` : ""} • Naviga nei dettagli dell'auto
-              </Text>
-            </View>
-
+          {/* Modal Header — minimal close & zoom badge only so only the car photo is displayed */}
+          <View style={[styles.modalHeader, { justifyContent: "flex-end" }]}>
             <View style={styles.modalHeaderRight}>
               <View style={styles.zoomBadgePill}>
                 <Text style={styles.zoomBadgeText}>{Math.round(zoomScale * 100)}%</Text>
