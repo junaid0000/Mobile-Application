@@ -1110,16 +1110,136 @@ def fetch_tab_preventivi_esterni(db_path):
             except Exception:
                 pass
 
-SUPABASE_STORAGE_URL = "https://ngvcirlrsgqrzhgawubu.supabase.co"
-SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5ndmNpcmxyc2dxcnpoZ2F3dWJ1Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4ODc2MTUxMSwiZXhwIjoyMTA0MzM3NTExfQ.u8yLJCqgLJm7nBzjSC9we1RGFL3v94-S3Iq71xSBMGM"
-_tracked_pdf_stats = {}
+def _load_blob_token():
+    tok = os.environ.get("BLOB_READ_WRITE_TOKEN", "").strip().strip('"').strip("'")
+    if tok:
+        return tok
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if os.path.exists(env_path):
+        try:
+            with open(env_path, "r", encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line.startswith("BLOB_READ_WRITE_TOKEN="):
+                        return line.split("=", 1)[1].strip().strip('"').strip("'")
+        except Exception:
+            pass
+    return ""
+
+_BLOB_CACHE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".vercel_blob_sync_cache.json")
+
+def _load_blob_cache():
+    if os.path.exists(_BLOB_CACHE_FILE):
+        try:
+            with open(_BLOB_CACHE_FILE, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+                if isinstance(data, dict):
+                    return data
+        except Exception:
+            pass
+    return {"pdfs": {}, "images": {}}
+
+def _save_blob_cache(cache):
+    try:
+        with open(_BLOB_CACHE_FILE, "w", encoding="utf-8") as fh:
+            json.dump(cache, fh, indent=2)
+    except Exception:
+        pass
+
+_blob_cache = _load_blob_cache()
+
+def _upload_to_vercel_blob(pathname, data_bytes, content_type):
+    """Uploads a file directly to Vercel Blob Storage (Public) and returns its permanent CDN URL."""
+    tok = _load_blob_token()
+    if not tok:
+        print("[Vercel Blob Error] BLOB_READ_WRITE_TOKEN missing in backend/.env!", flush=True)
+        return None
+    encoded_path = "/".join(urllib.parse.quote(part, safe="") for part in pathname.split("/"))
+    upload_url = f"https://blob.vercel-storage.com/{encoded_path}"
+    req = urllib.request.Request(
+        upload_url,
+        data=data_bytes,
+        method="PUT",
+        headers={
+            "Authorization": f"Bearer {tok}",
+            "Content-Type": content_type,
+            "x-api-version": "7",
+            "x-add-random-suffix": "0",
+            "x-allow-overwrite": "1",
+            "x-cache-control-max-age": "31536000",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        res_json = json.loads(resp.read().decode("utf-8"))
+        return res_json.get("url")
+
+def _upsert_cloud_asset_db(code, asset_type, filename, cloud_url, file_size):
+    """Updates cloud_assets directly in Supabase PostgreSQL (and notifies backend cache) so the live URL is instant."""
+    sb_conn = None
+    try:
+        sb_conn = psycopg2.connect(SUPABASE_DB_CONN_STR)
+        sb_cur = sb_conn.cursor()
+        sb_cur.execute(
+            """
+            INSERT INTO cloud_assets (code, type, filename, cloud_url, file_size, uploaded_at)
+            VALUES (%s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+            ON CONFLICT (code, type) DO UPDATE SET
+                filename = EXCLUDED.filename,
+                cloud_url = EXCLUDED.cloud_url,
+                file_size = EXCLUDED.file_size,
+                uploaded_at = CURRENT_TIMESTAMP;
+            """,
+            (str(code).lower().strip(), asset_type, filename, cloud_url, int(file_size)),
+        )
+        sb_conn.commit()
+        sb_cur.close()
+    except Exception as db_err:
+        print(f"[Cloud Asset DB Notice] {db_err}", flush=True)
+    finally:
+        if sb_conn:
+            try: sb_conn.close()
+            except Exception: pass
+
+def _optimize_car_image_hd(fpath):
+    """Converts car photos (especially large 2-3MB PNGs) to crisp HD JPEG (max 1400px, quality=88, subsampling=0).
+    Originals on disk are NEVER modified. Returns (bytes, content_type, out_ext).
+    """
+    try:
+        from PIL import Image, ImageOps
+        import io
+        with Image.open(fpath) as im:
+            im = ImageOps.exif_transpose(im)
+            if im.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", im.size, (255, 255, 255))
+                if im.mode == "P":
+                    im = im.convert("RGBA")
+                bg.paste(im, mask=im.split()[-1] if im.mode in ("RGBA", "LA") else None)
+                im = bg
+            elif im.mode != "RGB":
+                im = im.convert("RGB")
+            max_dim = 1400
+            if max(im.size) > max_dim:
+                im.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=88, optimize=True, progressive=True, subsampling=0)
+            return buf.getvalue(), "image/jpeg", ".jpg"
+    except Exception as opt_err:
+        print(f"[Image Optimize Notice] Fallback raw upload for {os.path.basename(fpath)}: {opt_err}", flush=True)
+        with open(fpath, "rb") as img_file:
+            raw = img_file.read()
+        lower = fpath.lower()
+        ct = "image/png" if lower.endswith(".png") else ("image/webp" if lower.endswith(".webp") else "image/jpeg")
+        ext = os.path.splitext(lower)[1] or ".jpg"
+        return raw, ct, ext
 
 def sync_preventivi_pdfs_to_supabase():
-    r"""Scans C:\Users\Public\Preventivi_PDF and uploads new or updated PDFs to Supabase cloud storage."""
+    r"""Scans C:\Users\Public\Preventivi_PDF and uploads new or updated PDFs to Vercel Blob Storage automatically."""
     pdf_dir = r"C:\Users\Public\Preventivi_PDF"
     if not os.path.exists(pdf_dir):
         return
     try:
+        pdf_cache = _blob_cache.setdefault("pdfs", {})
+        changed = False
         files = os.listdir(pdf_dir)
         for f in files:
             if not f.lower().endswith(".pdf"):
@@ -1129,44 +1249,101 @@ def sync_preventivi_pdfs_to_supabase():
                 stat = os.stat(fpath)
             except Exception:
                 continue
-            key = (stat.st_size, int(stat.st_mtime))
-            if _tracked_pdf_stats.get(f) == key:
+            sig = f"{stat.st_size}_{int(stat.st_mtime)}"
+            if pdf_cache.get(f) == sig:
                 continue
-            
+
             code = f.lower().replace(".pdf", "").strip()
             with open(fpath, "rb") as pdf_file:
                 file_bytes = pdf_file.read()
-            
-            encoded_f = urllib.parse.quote(f)
-            upload_url = f"{SUPABASE_STORAGE_URL}/storage/v1/object/preventivi-pdf/{encoded_f}"
-            req = urllib.request.Request(
-                upload_url,
-                data=file_bytes,
-                headers={
-                    "Authorization": f"Bearer {SUPABASE_KEY}",
-                    "Content-Type": "application/pdf",
-                    "x-upsert": "true"
-                },
-                method="POST"
-            )
+
             try:
-                with urllib.request.urlopen(req, timeout=15) as resp:
-                    if resp.status in (200, 201, 409):
+                base_blob_url = _upload_to_vercel_blob(f"preventivi-pdfs/{f}", file_bytes, "application/pdf")
+                if base_blob_url:
+                    ts = int(time.time() * 1000)
+                    cloud_url = f"{base_blob_url}?t={ts}"
+                    _upsert_cloud_asset_db(code, "pdf", f, cloud_url, stat.st_size)
+                    pdf_cache[f] = sig
+                    changed = True
+                    print(f"[Vercel Blob PDF Sync] Uploaded {f} ({stat.st_size} bytes) -> {base_blob_url}", flush=True)
+
+                    update_payload = json.dumps({
+                        "code": code,
+                        "filename": f,
+                        "cloud_url": cloud_url,
+                        "file_size": stat.st_size
+                    }).encode("utf-8")
+                    for base_url in [
+                        "https://rossomandi-auto-srl.vercel.app/api/portal/update-pdf-asset",
+                        "http://localhost:5000/api/portal/update-pdf-asset"
+                    ]:
+                        try:
+                            u_req = urllib.request.Request(
+                                base_url,
+                                data=update_payload,
+                                headers={"Content-Type": "application/json", "x-sync-key": "rossomandi_secret_sync_2026"}
+                            )
+                            with urllib.request.urlopen(u_req, timeout=8) as u_resp:
+                                pass
+                        except Exception:
+                            pass
+            except Exception as up_err:
+                print(f"[Vercel Blob PDF Sync Error] {f}: {up_err}", flush=True)
+        if changed:
+            _save_blob_cache(_blob_cache)
+    except Exception as e:
+        print(f"[Vercel Blob PDF Loop Error] {e}", flush=True)
+
+def sync_car_images_to_supabase():
+    r"""Scans C:\Users\Public\Esterni photo, optimizes to crisp HD JPEG, and uploads to Vercel Blob Storage automatically."""
+    img_dirs = [r"C:\Users\Public\Esterni photo", r"C:\Users\Public\Cars_Images"]
+    valid_exts = ('.jpg', '.jpeg', '.png', '.webp')
+    img_cache = _blob_cache.setdefault("images", {})
+    changed = False
+    for img_dir in img_dirs:
+        if not os.path.exists(img_dir):
+            continue
+        try:
+            files = [fn for fn in os.listdir(img_dir) if any(fn.lower().endswith(ext) for ext in valid_exts)]
+            files.sort(key=lambda fn: os.path.getmtime(os.path.join(img_dir, fn)) if os.path.exists(os.path.join(img_dir, fn)) else 0)
+            for f in files:
+                lower = f.lower()
+                fpath = os.path.join(img_dir, f)
+                try:
+                    stat = os.stat(fpath)
+                except Exception:
+                    continue
+                sig = f"{stat.st_size}_{int(stat.st_mtime)}"
+                if img_cache.get(f) == sig:
+                    continue
+
+                raw_code = lower[:lower.rfind('.')].strip()
+                code = raw_code.split()[0].split('_')[0].split('-')[0].split('(')[0].strip() or raw_code
+                try:
+                    file_bytes, content_type, out_ext = _optimize_car_image_hd(fpath)
+                except Exception:
+                    continue
+
+                out_filename = f"{code}{out_ext}"
+                try:
+                    base_blob_url = _upload_to_vercel_blob(f"car-images/{out_filename}", file_bytes, content_type)
+                    if base_blob_url:
                         ts = int(time.time() * 1000)
-                        cloud_url = f"{SUPABASE_STORAGE_URL}/storage/v1/object/public/preventivi-pdf/{encoded_f}?t={ts}"
-                        _tracked_pdf_stats[f] = key
-                        print(f"[Supabase PDF Sync] Successfully uploaded {f} ({stat.st_size} bytes) to Cloud!", flush=True)
-                        
+                        cloud_url = f"{base_blob_url}?t={ts}"
+                        _upsert_cloud_asset_db(code, "image", out_filename, cloud_url, len(file_bytes))
+                        img_cache[f] = sig
+                        changed = True
+                        print(f"[Vercel Blob Image Sync] Uploaded {f} -> {out_filename} (Code '{code}', {len(file_bytes)//1024} KB HD, orig {stat.st_size//1024} KB)", flush=True)
+
                         update_payload = json.dumps({
                             "code": code,
-                            "filename": f,
+                            "filename": out_filename,
                             "cloud_url": cloud_url,
-                            "file_size": stat.st_size
+                            "file_size": len(file_bytes)
                         }).encode("utf-8")
                         for base_url in [
-                            "https://rossomandi-auto-srl.vercel.app/api/portal/update-pdf-asset",
-                            "https://rossomandi-backend.vercel.app/api/portal/update-pdf-asset",
-                            "http://localhost:5000/api/portal/update-pdf-asset"
+                            "https://rossomandi-auto-srl.vercel.app/api/portal/update-image-asset",
+                            "http://localhost:5000/api/portal/update-image-asset"
                         ]:
                             try:
                                 u_req = urllib.request.Request(
@@ -1178,90 +1355,12 @@ def sync_preventivi_pdfs_to_supabase():
                                     pass
                             except Exception:
                                 pass
-            except Exception as up_err:
-                pass
-    except Exception as e:
-        pass
-
-_tracked_img_stats = {}
-
-def sync_car_images_to_supabase():
-    r"""Scans C:\Users\Public\Esterni photo and uploads new or updated car images to Supabase cloud storage."""
-    img_dirs = [r"C:\Users\Public\Esterni photo", r"C:\Users\Public\Cars_Images"]
-    valid_exts = ('.jpg', '.jpeg', '.png', '.webp')
-    for img_dir in img_dirs:
-        if not os.path.exists(img_dir):
-            continue
-        try:
-            files = [fn for fn in os.listdir(img_dir) if any(fn.lower().endswith(ext) for ext in valid_exts)]
-            # Sort files by modification time so newer versions always take precedence
-            files.sort(key=lambda fn: os.path.getmtime(os.path.join(img_dir, fn)) if os.path.exists(os.path.join(img_dir, fn)) else 0)
-            for f in files:
-                lower = f.lower()
-                fpath = os.path.join(img_dir, f)
-                try:
-                    stat = os.stat(fpath)
-                except Exception:
-                    continue
-                key = (stat.st_size, int(stat.st_mtime))
-                if _tracked_img_stats.get(f) == key:
-                    continue
-                
-                raw_code = lower[:lower.rfind('.')].strip()
-                # Clean code: handles cases like "38441 (1)" or "38441_copia" -> "38441"
-                code = raw_code.split()[0].split('_')[0].split('-')[0].split('(')[0].strip() or raw_code
-                content_type = "image/png" if lower.endswith('.png') else "image/jpeg"
-                try:
-                    with open(fpath, "rb") as img_file:
-                        file_bytes = img_file.read()
-                except Exception:
-                    continue
-                
-                encoded_f = urllib.parse.quote(f)
-                upload_url = f"{SUPABASE_STORAGE_URL}/storage/v1/object/car-images/{encoded_f}"
-                req = urllib.request.Request(
-                    upload_url,
-                    data=file_bytes,
-                    headers={
-                        "Authorization": f"Bearer {SUPABASE_KEY}",
-                        "Content-Type": content_type,
-                        "x-upsert": "true"
-                    },
-                    method="POST"
-                )
-                try:
-                    with urllib.request.urlopen(req, timeout=15) as resp:
-                        if resp.status in (200, 201, 409):
-                            ts = int(time.time() * 1000)
-                            cloud_url = f"{SUPABASE_STORAGE_URL}/storage/v1/object/public/car-images/{encoded_f}?t={ts}"
-                            _tracked_img_stats[f] = key
-                            print(f"[Supabase Image Sync] Successfully uploaded {f} -> Code '{code}' ({stat.st_size} bytes) to Cloud!", flush=True)
-                            
-                            update_payload = json.dumps({
-                                "code": code,
-                                "filename": f,
-                                "cloud_url": cloud_url,
-                                "file_size": stat.st_size
-                            }).encode("utf-8")
-                            for base_url in [
-                                "https://rossomandi-auto-srl.vercel.app/api/portal/update-image-asset",
-                                "https://rossomandi-backend.vercel.app/api/portal/update-image-asset",
-                                "http://localhost:5000/api/portal/update-image-asset"
-                            ]:
-                                try:
-                                    u_req = urllib.request.Request(
-                                        base_url,
-                                        data=update_payload,
-                                        headers={"Content-Type": "application/json", "x-sync-key": "rossomandi_secret_sync_2026"}
-                                    )
-                                    with urllib.request.urlopen(u_req, timeout=8) as u_resp:
-                                        pass
-                                except Exception:
-                                    pass
                 except Exception as up_err:
-                    pass
+                    print(f"[Vercel Blob Image Sync Error] {f}: {up_err}", flush=True)
         except Exception as e:
-            pass
+            print(f"[Vercel Blob Image Loop Error] {e}", flush=True)
+    if changed:
+        _save_blob_cache(_blob_cache)
 
 SUPABASE_DB_CONN_STR = "postgresql://postgres.ngvcirlrsgqrzhgawubu:Rossomandi2026!@aws-1-eu-west-1.pooler.supabase.com:6543/postgres?sslmode=require"
 
