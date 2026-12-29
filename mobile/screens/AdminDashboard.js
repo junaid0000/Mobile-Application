@@ -3,7 +3,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Pressable,
   StyleSheet,
   Platform,
   Image,
@@ -276,212 +275,122 @@ export default function AdminDashboard({ navigation, route }) {
     );
   };
 
-  const isCompactPhone = width < 400;
-
-  const dashboardRows = [
-    [
-      {
-        key: 'appointments',
-        title: t.appointments,
-        emoji: '📅',
-        bg: '#E84B0E',
-        webBg: 'linear-gradient(180deg, #FF7B33 0%, #E84B0E 100%)',
-        lip: '#9A2B04',
-        glow: 'rgba(232, 75, 14, 0.38)',
-        shadowColor: '#EA4B0E',
-        onPress: () => navigation.navigate('Appointments', { user, token }),
-      },
-      {
-        key: 'stock',
-        title: 'Stock Usato',
-        emoji: '🚗',
-        bg: '#05855A',
-        webBg: 'linear-gradient(180deg, #16C784 0%, #05855A 100%)',
-        lip: '#045238',
-        glow: 'rgba(5, 133, 90, 0.36)',
-        shadowColor: '#059669',
-        onPress: () => navigation.navigate('StockUsato', { user, token }),
-      },
-    ],
-    [
-      {
-        key: 'portale',
-        title: 'Portale',
-        emoji: '📋',
-        bg: '#0369A1',
-        webBg: 'linear-gradient(180deg, #2AA8F7 0%, #0369A1 100%)',
-        lip: '#064368',
-        glow: 'rgba(3, 105, 161, 0.38)',
-        shadowColor: '#0284C7',
-        onPress: () => navigation.navigate('PortalHub', { user, token }),
-      },
-      {
-        key: 'segnalatore',
-        title: 'Segnalatore',
-        emoji: '📣',
-        bg: '#C21138',
-        webBg: 'linear-gradient(180deg, #F64160 0%, #C21138 100%)',
-        lip: '#7A0922',
-        glow: 'rgba(194, 17, 56, 0.38)',
-        shadowColor: '#D90429',
-        onPress: () => navigation.navigate('AdminSegnalatori', { user, token }),
-      },
-    ],
-    [
-      {
-        key: 'chat',
-        title: t.officeChat,
-        emoji: '💬',
-        bg: '#3730A3',
-        webBg: 'linear-gradient(180deg, #6366F1 0%, #3730A3 100%)',
-        lip: '#211B69',
-        glow: 'rgba(55, 48, 163, 0.38)',
-        shadowColor: '#4338CA',
-        onPress: () => navigation.navigate('OfficeChat', { user, token }),
-      },
-      {
-        key: 'staff',
-        title: t.manageSellers,
-        emoji: '👥',
-        bg: '#7E22CE',
-        webBg: 'linear-gradient(180deg, #A855F7 0%, #7E22CE 100%)',
-        lip: '#4B1080',
-        glow: 'rgba(126, 34, 206, 0.38)',
-        shadowColor: '#7E22CE',
-        onPress: () => {
-          setSellersModalVisible(true);
-          fetchUsers();
-        },
-      },
-    ],
-  ];
-
-  const isLightTheme = !darkMode;
-
   return (
-    <SafeAreaView
-      style={[
-        styles.container,
-        isLightTheme && styles.containerLight,
-        Platform.OS === 'web' && {
-          backgroundImage: isLightTheme
-            ? 'radial-gradient(ellipse 85% 55% at 50% 0%, #FFFFFF 0%, #EEF2F7 58%, #E2E8F0 100%)'
-            : 'radial-gradient(ellipse 80% 50% at 50% 0%, #1C263B 0%, #0C1018 52%, #07090F 100%)',
-        },
-      ]}
-    >
-      <StatusBar barStyle={isLightTheme ? 'dark-content' : 'light-content'} />
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" />
       {/* ── Top Header ────────────────────────────────────────────────── */}
       <View style={styles.header}>
         <TouchableOpacity
-          style={[styles.drawerButton, isLightTheme && styles.drawerButtonLight]}
+          style={styles.drawerButton}
           hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
-          activeOpacity={0.65}
+          activeOpacity={0.6}
           onPress={() => setDrawerVisible(true)}
         >
-          <Text style={[styles.hamburgerIcon, isLightTheme && { color: '#0F172A' }]}>☰</Text>
+          <Text style={styles.hamburgerIcon}>☰</Text>
         </TouchableOpacity>
         <View style={{ width: 40 }} />
       </View>
 
       {/* ── Centered Main Content ─────────────────────────────────────── */}
       <ScrollView
-        contentContainerStyle={[
-          styles.mainContent,
-          { paddingHorizontal: isCompactPhone ? 14 : 20 },
-        ]}
+        contentContainerStyle={styles.mainContent}
         showsVerticalScrollIndicator={false}
       >
+        <View style={styles.bannerContainer}>
+          <Image
+            source={require('../assets/images/banner.png')}
+            style={styles.bannerImage}
+            resizeMode="contain"
+          />
+        </View>
+
         <View style={styles.centeredContainer}>
-          <View style={styles.bannerContainer}>
-            <Image
-              source={require('../assets/images/banner.png')}
-              style={[
-                styles.bannerImage,
-                isLightTheme && Platform.OS === 'web' && { filter: 'invert(1) hue-rotate(180deg)' },
-              ]}
-              resizeMode="contain"
-            />
-          </View>
+          <Text style={styles.middleWelcomeTitle}>{t.welcome}</Text>
 
-          <Text style={[styles.middleWelcomeTitle, isLightTheme && { color: '#0F172A' }]}>
-            {t.welcome}
-          </Text>
-
-          {/* ── Frosted Luxury Glass Console (Default 2-Column 3D Grid) ── */}
-          <View
-            style={[
-              styles.glassConsole,
-              isLightTheme && styles.glassConsoleLight,
-              {
-                maxWidth: isMobile ? 420 : 480,
-                padding: isCompactPhone ? 10 : 14,
-              },
-              Platform.OS === 'web' && {
-                backdropFilter: 'blur(14px)',
-                boxShadow: isLightTheme
-                  ? 'inset 0 1px 0 #FFFFFF, 0 12px 28px rgba(15,23,42,0.08)'
-                  : 'inset 0 1px 0 rgba(255,255,255,0.09), 0 16px 36px rgba(0,0,0,0.42)',
-              },
-            ]}
-          >
-            {dashboardRows.map((row, rowIdx) => (
-              <View
-                key={`row-${rowIdx}`}
-                style={[styles.gridRow, { gap: isCompactPhone ? 9 : 11 }]}
-              >
-                {row.map((btn) => (
-                  <Pressable
-                    key={btn.key}
-                    onPress={btn.onPress}
-                    style={({ pressed }) => [
-                      styles.hd3DButton,
-                      {
-                        backgroundColor: btn.bg,
-                        borderBottomColor: btn.lip,
-                        shadowColor: btn.shadowColor,
-                        height: isCompactPhone ? 48 : 50,
-                        paddingHorizontal: isCompactPhone ? 9 : 12,
-                      },
-                      Platform.OS === 'web' && {
-                        backgroundImage: btn.webBg,
-                        boxShadow: pressed
-                          ? `0 2px 6px ${btn.glow}, inset 0 1px 0.5px rgba(255,255,255,0.35)`
-                          : `0 6px 14px ${btn.glow}, 0 2px 4px rgba(0,0,0,0.28), inset 0 1px 0.5px rgba(255,255,255,0.45)`,
-                        transition: 'transform 110ms ease, box-shadow 120ms ease, filter 140ms ease',
-                        cursor: 'pointer',
-                      },
-                      pressed && styles.hd3DButtonPressed,
-                    ]}
-                  >
-                    <View pointerEvents="none" style={styles.hd3DTopSheen} />
-                    <View style={styles.hd3DInner}>
-                      <View style={[styles.hd3DIconBox, isCompactPhone && { width: 26, height: 26 }]}>
-                        <Text style={[styles.hd3DEmoji, isCompactPhone && { fontSize: 13 }]}>
-                          {btn.emoji}
-                        </Text>
-                      </View>
-                      <Text
-                        style={[styles.hd3DText, isCompactPhone && { fontSize: 12.5 }]}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.82}
-                      >
-                        {btn.title}
-                      </Text>
-                    </View>
-                  </Pressable>
-                ))}
+          <View style={[styles.buttonsStack, { maxWidth: isMobile ? '88%' : 320, width: '100%' }]}>
+            {/* Button 1: Appuntamenti */}
+            <TouchableOpacity
+              style={styles.clay3DButton}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('Appointments', { user, token })}
+            >
+              <View style={styles.clayButtonInner}>
+                <Text style={styles.clayButtonEmoji}>📅</Text>
+                <Text style={styles.clayButtonText}>{t.appointments}</Text>
               </View>
-            ))}
+            </TouchableOpacity>
+
+            {/* Button 2: Stock Usato */}
+            <TouchableOpacity
+              style={[styles.clay3DButton, { backgroundColor: '#1E293B', borderColor: '#2ED573', borderWidth: 1.5 }]}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('StockUsato', { user, token })}
+            >
+              <View style={styles.clayButtonInner}>
+                <Text style={styles.clayButtonEmoji}>🚗</Text>
+                <Text style={[styles.clayButtonText, { color: '#2ED573' }]}>Stock Usato</Text>
+              </View>
+            </TouchableOpacity>
+
+
+
+            {/* Button: Portale */}
+            <TouchableOpacity
+              style={[styles.clay3DButton, { backgroundColor: '#0F172A', borderColor: '#38BDF8', borderWidth: 1.5 }]}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('PortalHub', { user, token })}
+            >
+              <View style={styles.clayButtonInner}>
+                <Text style={styles.clayButtonEmoji}>📋</Text>
+                <Text style={[styles.clayButtonText, { color: '#38BDF8' }]}>Portale</Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Button: Segnalatore */}
+            <TouchableOpacity
+              style={[styles.clay3DButton, { backgroundColor: '#1E1B2E', borderColor: '#FF4757', borderWidth: 1.5 }]}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('AdminSegnalatori', { user, token })}
+            >
+              <View style={styles.clayButtonInner}>
+                <Text style={styles.clayButtonEmoji}>📣</Text>
+                <Text style={[styles.clayButtonText, { color: '#FF4757' }]}>Segnalatore</Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Button 3: Chat Ufficio */}
+            <TouchableOpacity
+              style={[styles.clay3DButton, styles.clay3DButtonDarker]}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('OfficeChat', { user, token })}
+            >
+              <View style={styles.clayButtonInner}>
+                <Text style={styles.clayButtonEmoji}>💬</Text>
+                <Text style={styles.clayButtonText}>{t.officeChat}</Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Button 3: Gestione Venditori */}
+            <TouchableOpacity
+              style={[styles.clay3DButton, styles.clay3DButtonPurple]}
+              activeOpacity={0.85}
+              onPress={() => {
+                setSellersModalVisible(true);
+                fetchUsers();
+              }}
+            >
+              <View style={styles.clayButtonInner}>
+                <Text style={styles.clayButtonEmoji}>👥</Text>
+                <Text style={styles.clayButtonText}>{t.manageSellers}</Text>
+              </View>
+            </TouchableOpacity>
+
           </View>
         </View>
 
         {/* ── Footer ──────────────────────────────────────────────── */}
         <View style={styles.footerContainer}>
-          <Text style={[styles.footerText, isLightTheme && { color: '#64748B' }]}>
-            Rossomandi Automotive © 2026 • v1.2.0
-          </Text>
+          <Text style={styles.footerText}>Rossomandi Automotive © 2026 • v1.0.3 (Build 22)</Text>
         </View>
       </ScrollView>
 
@@ -924,44 +833,31 @@ export default function AdminDashboard({ navigation, route }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090D16',
-  },
-  containerLight: {
-    backgroundColor: '#EEF2F7',
+    backgroundColor: '#0F0F13',
   },
   header: {
-    height: 56,
+    height: 60,
     paddingHorizontal: 16,
-    backgroundColor: 'transparent',
+    backgroundColor: '#0F0F13',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,85,0,0.1)',
     zIndex: 100,
     elevation: 10,
   },
   drawerButton: {
-    width: 40,
-    height: 40,
+    padding: 10,
+    paddingHorizontal: 12,
     backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    borderBottomWidth: 3,
-    borderBottomColor: 'rgba(0,0,0,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: 8,
     zIndex: 101,
     elevation: 11,
   },
-  drawerButtonLight: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
-    borderBottomColor: '#CBD5E1',
-  },
   hamburgerIcon: {
-    color: '#F8FAFC',
-    fontSize: 19,
-    fontWeight: '700',
+    color: '#FFF',
+    fontSize: 22,
   },
   logo: {
     width: 180,
@@ -969,8 +865,10 @@ const styles = StyleSheet.create({
   },
   bannerContainer: {
     width: '100%',
-    maxWidth: 360,
-    height: 92,
+    maxWidth: 420,
+    height: 115,
+    paddingTop: 6,
+    paddingBottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -978,15 +876,15 @@ const styles = StyleSheet.create({
   },
   bannerImage: {
     width: '100%',
-    height: 90,
+    height: 110,
     resizeMode: 'contain',
-    transform: [{ scale: 1.5 }],
+    transform: [{ scale: 1.55 }],
   },
   mainContent: {
     flexGrow: 1,
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingBottom: 22,
+    paddingBottom: 30,
     alignItems: 'center',
   },
   centeredContainer: {
@@ -996,92 +894,65 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   middleWelcomeTitle: {
-    color: '#F8FAFC',
-    fontSize: 19,
-    fontWeight: '800',
-    letterSpacing: -0.2,
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontWeight: 'bold',
     textAlign: 'center',
-    marginBottom: 18,
+    marginBottom: 24,
   },
-  glassConsole: {
+  buttonsStack: {
     width: '100%',
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.045)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.11)',
+    gap: 14,
+  },
+  clay3DButton: {
+    backgroundColor: '#FF5500',
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    shadowColor: '#FF3D00',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
+    borderBottomWidth: 3,
+    borderBottomColor: '#C03800',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,130,80,0.4)',
+  },
+  clay3DButtonDarker: {
+    backgroundColor: '#1E2230',
+    shadowColor: '#000',
+    borderBottomColor: '#0D0F1A',
+    borderTopColor: 'rgba(255,255,255,0.06)',
+  },
+  clay3DButtonPurple: {
+    backgroundColor: '#5C1A8A',
+    shadowColor: '#6A1B9A',
+    borderBottomColor: '#3A0F5A',
+    borderTopColor: 'rgba(180,100,255,0.25)',
+  },
+  clayButtonInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 10,
   },
-  glassConsoleLight: {
-    backgroundColor: 'rgba(255,255,255,0.88)',
-    borderColor: 'rgba(15,23,42,0.08)',
+  clayButtonEmoji: {
+    fontSize: 20,
   },
-  gridRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-  },
-  hd3DButton: {
-    flex: 1,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.28)',
-    borderBottomWidth: 3.5,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.36,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  hd3DButtonPressed: {
-    transform: [{ translateY: 2.5 }],
-    opacity: 0.94,
-  },
-  hd3DTopSheen: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '48%',
-    backgroundColor: 'rgba(255,255,255,0.16)',
-  },
-  hd3DInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  hd3DIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: 'rgba(0,0,0,0.20)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.24)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  hd3DEmoji: {
-    fontSize: 14,
-  },
-  hd3DText: {
-    flex: 1,
+  clayButtonText: {
     color: '#FFFFFF',
-    fontSize: 13.5,
-    fontWeight: '800',
-    letterSpacing: 0.15,
-    textShadowColor: 'rgba(0,0,0,0.28)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   footerContainer: {
     alignItems: 'center',
-    paddingTop: 18,
+    paddingTop: 16,
   },
   footerText: {
-    color: '#64748B',
-    fontSize: 11.5,
-    fontWeight: '600',
+    color: '#666',
+    fontSize: 12,
   },
   drawerOverlay: {
     flex: 1,
