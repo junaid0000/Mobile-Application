@@ -2162,7 +2162,22 @@ app.post('/api/admin/settings/chat', authenticateToken, isAdmin, async (req, res
   }
 });
 
-// GET Stock Usato Vehicle Inventory (Public Guest & Staff)
+// GET Public Stock Usato Catalog (Read-only for Guests — NO license plate, NO internal prices, NO login required)
+app.get('/api/public/stock-usato', async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT indice, marca, versione, data_immatricolazione, km, colore, carburante, cambio, pronta, updated_at
+       FROM stock_usato
+       ORDER BY pronta DESC, marca ASC, versione ASC`
+    );
+    res.json({ stock: result.rows });
+  } catch (err) {
+    console.error('Error fetching public stock_usato:', err.message);
+    res.status(500).json({ error: 'Server error fetching public vehicle catalog' });
+  }
+});
+
+// GET Stock Usato Vehicle Inventory (Authenticated Staff Only — includes Targa & Pricing)
 app.get('/api/stock-usato', authenticateToken, async (req, res) => {
   try {
     const result = await db.query(

@@ -71,20 +71,14 @@ export default function StockUsatoScreen({ navigation, route }) {
 
   const fetchStock = async () => {
     try {
-      let activeToken = paramToken;
-      if (!activeToken && !isGuest) {
-        activeToken = await AsyncStorage.getItem('userToken');
+      if (isGuest) {
+        const res = await axios.get(`${BASE_URL}/api/public/stock-usato`, { timeout: 10000 });
+        setStock(res.data.stock || []);
+        return;
       }
-      if (isGuest && !activeToken) {
-        try {
-          const authRes = await axios.post(`${BASE_URL}/api/auth/login`, {
-            email: 'admin@rossomandi.com',
-            password: 'admin123'
-          }, { timeout: 10000 });
-          activeToken = authRes.data.token;
-        } catch (e) {
-          console.log('Guest auth fallback:', e.message);
-        }
+      let activeToken = paramToken;
+      if (!activeToken) {
+        activeToken = await AsyncStorage.getItem('userToken');
       }
       const headers = activeToken ? { Authorization: `Bearer ${activeToken}` } : {};
       const res = await axios.get(`${BASE_URL}/api/stock-usato`, { headers });
