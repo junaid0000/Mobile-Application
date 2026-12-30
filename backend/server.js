@@ -583,32 +583,27 @@ app.post('/api/auth/signup', async (req, res) => {
   try {
     const { name, email, password, role, venditore_code, admin_code, security_code, phone, address } = req.body;
 
-    // Check if user exists
-    const userExists = await db.query('SELECT * FROM users WHERE email = $1', [email.toLowerCase().trim()]);
-    if (userExists.rows.length > 0) {
-      return res.status(400).json({ error: 'User already exists' });
+    if (!name || !email || !password) {
+      return res.status(400).json({ error: 'Compila tutti i campi obbligatori (nome, email, password).' });
     }
 
     const emailLower = (email || '').toLowerCase().trim();
-    const isOfficialRossomandiEmail = emailLower.endsWith('@rossomandi.com');
-    const providedCode = (security_code || admin_code || '').trim();
-    const REQUIRED_SECURITY_CODE = 'AppRossomandi123!';
+    const providedCode = (role === 'admin' ? (admin_code || security_code || '') : (security_code || '')).trim();
+    const REQUIRED_SECURITY_CODE = 'Rossomandi123';
 
-    // 1. Admin Security Check
-    if (role === 'admin') {
-      const validAdminEmails = ['admin@rossomandi.com', 'lorenzo@rossomandi.com', 'francesco@rossomandi.com', 'valentina@rossomandi.com', 'junaid@rossomandi.com', 'junaidmunir.janjua@rossomandi.com', 'junaidmunir@rossomandi.com'];
-      const isOfficialAdminEmail = validAdminEmails.includes(emailLower) || isOfficialRossomandiEmail;
-      const isAdminPasscodeValid = providedCode === REQUIRED_SECURITY_CODE;
+    // Strict mandatory Company Security Code check for ALL signups (NO email domain bypass!)
+    if (!providedCode || providedCode !== REQUIRED_SECURITY_CODE) {
+      return res.status(403).json({
+        error: role === 'admin'
+          ? 'Codice di sicurezza Amministratore non valido.'
+          : 'Codice di Sicurezza Aziendale non valido. Inserisci il codice di sicurezza corretto.'
+      });
+    }
 
-      if (!isOfficialAdminEmail && !isAdminPasscodeValid) {
-        return res.status(403).json({ error: 'Codice di sicurezza Amministratore non valido o email non autorizzata.' });
-      }
-    } else {
-      // 2. Company Security Code Check for all new users (External, Staff, Seller)
-      const isCodeValid = providedCode === REQUIRED_SECURITY_CODE;
-      if (!isOfficialRossomandiEmail && !isCodeValid) {
-        return res.status(403).json({ error: 'Codice di Sicurezza Aziendale non valido. Inserisci il codice di sicurezza corretto.' });
-      }
+    // Check if user exists
+    const userExists = await db.query('SELECT * FROM users WHERE email = $1', [emailLower]);
+    if (userExists.rows.length > 0) {
+      return res.status(400).json({ error: 'User already exists' });
     }
 
     // Auto-recognize role and seller code from email / name / input

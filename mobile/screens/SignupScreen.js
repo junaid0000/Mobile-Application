@@ -31,16 +31,13 @@ export default function SignupScreen({ navigation }) {
       Alert.alert('Errore', 'Compila tutti i campi obbligatori');
       return;
     }
-    
-    const emailLower = email.toLowerCase().trim();
-    const isKnownAdminEmail = emailLower.includes('junaid') || emailLower.includes('lorenzo') || emailLower.includes('francesco') || emailLower.includes('valentina') || emailLower.includes('admin') || emailLower.endsWith('@rossomandi.com');
 
-    if (role === 'admin' && !isKnownAdminEmail && !adminCode.trim()) {
+    if (role === 'admin' && !adminCode.trim()) {
       Alert.alert('Errore', 'Inserisci il Codice di Sicurezza Amministratore');
       return;
     }
 
-    if (role !== 'admin' && !isKnownAdminEmail && !securityCode.trim()) {
+    if (role !== 'admin' && !securityCode.trim()) {
       Alert.alert('Codice Richiesto', 'Inserisci il Codice di Sicurezza Aziendale per completare la registrazione.');
       return;
     }
@@ -69,160 +66,160 @@ export default function SignupScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.scrollContainer} edges={['top', 'bottom']}>
       <ScrollView style={styles.scrollContainer} contentContainerStyle={styles.container}>
-      <View style={styles.header}>
-        <Image 
-          source={require('../assets/images/logo.png')} 
-          style={styles.logo} 
-          resizeMode="contain" 
-        />
-        <Text style={styles.subtitle}>Crea il tuo Account</Text>
-      </View>
-
-      <View style={styles.form}>
-        {/* Role Selector Pills */}
-        <Text style={styles.roleLabel}>Tipo di Account:</Text>
-        <View style={styles.rolePillsRow}>
-          <TouchableOpacity 
-            style={[styles.rolePill, role === 'seller' && styles.rolePillActive]} 
-            onPress={() => setRole('seller')}
-          >
-            <Text style={[styles.rolePillText, role === 'seller' && styles.rolePillTextActive]}>💼 Venditore</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={[styles.rolePill, role === 'external' && styles.rolePillActive]} 
-            onPress={() => setRole('external')}
-          >
-            <Text style={[styles.rolePillText, role === 'external' && styles.rolePillTextActive]}>🤝 Esterno</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={[styles.rolePill, role === 'staff' && styles.rolePillActive]} 
-            onPress={() => setRole('staff')}
-          >
-            <Text style={[styles.rolePillText, role === 'staff' && styles.rolePillTextActive]}>🏢 Staff</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={[styles.rolePill, role === 'admin' && styles.rolePillActive]} 
-            onPress={() => setRole('admin')}
-          >
-            <Text style={[styles.rolePillText, role === 'admin' && styles.rolePillTextActive]}>👑 Admin</Text>
-          </TouchableOpacity>
+        <View style={styles.header}>
+          <Image
+            source={require('../assets/images/logo.png')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+          <Text style={styles.subtitle}>Crea il tuo Account</Text>
         </View>
 
-        {role === 'external' && (
-          <View style={styles.roleInfoBox}>
-            <Text style={styles.roleInfoText}>
-              🤝 <Text style={{ fontWeight: '700', color: '#00E5FF' }}>Collaboratore Esterno:</Text> Accesso dedicato al Portale Vetrina e Preventivi PDF.
-            </Text>
+        <View style={styles.form}>
+          {/* Role Selector Pills */}
+          <Text style={styles.roleLabel}>Tipo di Account:</Text>
+          <View style={styles.rolePillsRow}>
+            <TouchableOpacity
+              style={[styles.rolePill, role === 'seller' && styles.rolePillActive]}
+              onPress={() => setRole('seller')}
+            >
+              <Text style={[styles.rolePillText, role === 'seller' && styles.rolePillTextActive]}>💼 Venditore</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.rolePill, role === 'external' && styles.rolePillActive]}
+              onPress={() => setRole('external')}
+            >
+              <Text style={[styles.rolePillText, role === 'external' && styles.rolePillTextActive]}>🤝 Esterno</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.rolePill, role === 'staff' && styles.rolePillActive]}
+              onPress={() => setRole('staff')}
+            >
+              <Text style={[styles.rolePillText, role === 'staff' && styles.rolePillTextActive]}>🏢 Staff</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.rolePill, role === 'admin' && styles.rolePillActive]}
+              onPress={() => setRole('admin')}
+            >
+              <Text style={[styles.rolePillText, role === 'admin' && styles.rolePillTextActive]}>👑 Admin</Text>
+            </TouchableOpacity>
           </View>
-        )}
 
-        {role === 'staff' && (
-          <View style={styles.roleInfoBox}>
-            <Text style={styles.roleInfoText}>
-              🏢 <Text style={{ fontWeight: '700', color: '#2ED573' }}>Staff di Ufficio:</Text> Accesso a Portale, Stock Usato, Chat Ufficio e Appuntamenti.
-            </Text>
-          </View>
-        )}
-
-        <TextInput
-          style={styles.input}
-          placeholder="Nome e Cognome"
-          placeholderTextColor="#B0B0B0"
-          value={name}
-          onChangeText={setName}
-        />
-        <TextInput
-          style={styles.input}
-          placeholder="Email Ufficiale"
-          placeholderTextColor="#B0B0B0"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          value={email}
-          onChangeText={setEmail}
-        />
-        <TextInput
-          style={styles.input}
-          placeholder="Password"
-          placeholderTextColor="#B0B0B0"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-        />
-
-        {/* Admin Security Passcode Input (Only if Admin is selected) */}
-        {role === 'admin' && (
-          <View style={styles.adminCodeBox}>
-            <Text style={styles.adminCodeLabel}>🔒 Codice di Sicurezza Amministratore:</Text>
-            <TextInput
-              style={[styles.input, { borderColor: '#E53935', marginBottom: 0 }]}
-              placeholder="Inserisci Codice Sicurezza Admin"
-              placeholderTextColor="#EF9A9A"
-              secureTextEntry
-              value={adminCode}
-              onChangeText={setAdminCode}
-            />
-          </View>
-        )}
-
-        {/* Seller Code Selector / Input (Only if Seller is selected) */}
-        {role === 'seller' && (
-          <View style={styles.sellerCodeBox}>
-            <Text style={styles.sellerCodeLabel}>Seleziona il tuo Codice Venditore (Opzionale):</Text>
-            <View style={styles.codePillsRow}>
-              {availableSellers.map(code => (
-                <TouchableOpacity
-                  key={code}
-                  style={[styles.codePill, venditoreCode === code && styles.codePillActive]}
-                  onPress={() => setVenditoreCode(venditoreCode === code ? '' : code)}
-                >
-                  <Text style={[styles.codePillText, venditoreCode === code && styles.codePillTextActive]}>
-                    #{code}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+          {role === 'external' && (
+            <View style={styles.roleInfoBox}>
+              <Text style={styles.roleInfoText}>
+                🤝 <Text style={{ fontWeight: '700', color: '#00E5FF' }}>Collaboratore Esterno:</Text> Accesso dedicato al Portale Vetrina e Preventivi PDF.
+              </Text>
             </View>
-
-            <TextInput
-              style={[styles.input, { borderColor: '#FF5500', marginTop: 12, marginBottom: 0 }]}
-              placeholder="Oppure inserisci codice venditore (Opzionale)"
-              placeholderTextColor="#FF9966"
-              autoCapitalize="characters"
-              value={venditoreCode}
-              onChangeText={setVenditoreCode}
-            />
-          </View>
-        )}
-
-        {/* Company Security Passcode Input (For Seller, External, Staff) */}
-        {role !== 'admin' && (
-          <View style={styles.securityCodeBox}>
-            <Text style={styles.securityCodeLabel}>🔒 Codice di Sicurezza Aziendale *:</Text>
-            <TextInput
-              style={[styles.input, { borderColor: '#00E5FF', marginBottom: 0 }]}
-              placeholder="Inserisci codice sicurezza aziendale"
-              placeholderTextColor="#64748B"
-              autoCapitalize="none"
-              value={securityCode}
-              onChangeText={setSecurityCode}
-            />
-          </View>
-        )}
-
-        <TouchableOpacity style={styles.button} onPress={handleSignup} disabled={loading}>
-          {loading ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.buttonText}>Registrati</Text>
           )}
-        </TouchableOpacity>
 
-        <TouchableOpacity style={styles.linkButton} onPress={() => navigation.goBack()}>
-          <Text style={styles.linkText}>Hai già un account? <Text style={styles.linkHighlight}>Accedi</Text></Text>
-        </TouchableOpacity>
-      </View>
+          {role === 'staff' && (
+            <View style={styles.roleInfoBox}>
+              <Text style={styles.roleInfoText}>
+                🏢 <Text style={{ fontWeight: '700', color: '#2ED573' }}>Staff di Ufficio:</Text> Accesso a Portale, Stock Usato, Chat Ufficio e Appuntamenti.
+              </Text>
+            </View>
+          )}
+
+          <TextInput
+            style={styles.input}
+            placeholder="Nome e Cognome"
+            placeholderTextColor="#B0B0B0"
+            value={name}
+            onChangeText={setName}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Email Ufficiale"
+            placeholderTextColor="#B0B0B0"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            value={email}
+            onChangeText={setEmail}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Password"
+            placeholderTextColor="#B0B0B0"
+            secureTextEntry
+            value={password}
+            onChangeText={setPassword}
+          />
+
+          {/* Admin Security Passcode Input (Only if Admin is selected) */}
+          {role === 'admin' && (
+            <View style={styles.adminCodeBox}>
+              <Text style={styles.adminCodeLabel}>🔒 Codice di Sicurezza Amministratore:</Text>
+              <TextInput
+                style={[styles.input, { borderColor: '#E53935', marginBottom: 0 }]}
+                placeholder="Inserisci Codice Sicurezza Admin"
+                placeholderTextColor="#EF9A9A"
+                secureTextEntry
+                value={adminCode}
+                onChangeText={setAdminCode}
+              />
+            </View>
+          )}
+
+          {/* Seller Code Selector / Input (Only if Seller is selected) */}
+          {role === 'seller' && (
+            <View style={styles.sellerCodeBox}>
+              <Text style={styles.sellerCodeLabel}>Seleziona il tuo Codice Venditore (Opzionale):</Text>
+              <View style={styles.codePillsRow}>
+                {availableSellers.map(code => (
+                  <TouchableOpacity
+                    key={code}
+                    style={[styles.codePill, venditoreCode === code && styles.codePillActive]}
+                    onPress={() => setVenditoreCode(venditoreCode === code ? '' : code)}
+                  >
+                    <Text style={[styles.codePillText, venditoreCode === code && styles.codePillTextActive]}>
+                      #{code}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <TextInput
+                style={[styles.input, { borderColor: '#FF5500', marginTop: 12, marginBottom: 0 }]}
+                placeholder="Oppure inserisci codice venditore (Opzionale)"
+                placeholderTextColor="#FF9966"
+                autoCapitalize="characters"
+                value={venditoreCode}
+                onChangeText={setVenditoreCode}
+              />
+            </View>
+          )}
+
+          {/* Company Security Passcode Input (For Seller, External, Staff) */}
+          {role !== 'admin' && (
+            <View style={styles.securityCodeBox}>
+              <Text style={styles.securityCodeLabel}>🔒 Codice di Sicurezza Aziendale *:</Text>
+              <TextInput
+                style={[styles.input, { borderColor: '#00E5FF', marginBottom: 0 }]}
+                placeholder="Inserisci codice sicurezza aziendale"
+                placeholderTextColor="#64748B"
+                autoCapitalize="none"
+                value={securityCode}
+                onChangeText={setSecurityCode}
+              />
+            </View>
+          )}
+
+          <TouchableOpacity style={styles.button} onPress={handleSignup} disabled={loading}>
+            {loading ? (
+              <ActivityIndicator color="#FFF" />
+            ) : (
+              <Text style={styles.buttonText}>Registrati</Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.linkButton} onPress={() => navigation.goBack()}>
+            <Text style={styles.linkText}>Hai già un account? <Text style={styles.linkHighlight}>Accedi</Text></Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
